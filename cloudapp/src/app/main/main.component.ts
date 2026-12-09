@@ -22,10 +22,10 @@ export class MainComponent implements OnDestroy {
   // Additional read-only calls to acquisition PO lines are opt-in.
   includeAcquisitionMethod=false;
   configLibrary=''; configLocation=''; configLocations:Choice[]=[]; configLocationsLoading=false;
-  configSequence=''; configScanMode:'circ_desk'|'department'='circ_desk'; configScanCode=''; configWoDepartmentId=''; doneMethod:'scan'|'m18'='m18';
+  configSequence='';  configScanMode:'circ_desk'|'department'='circ_desk'; configScanCode=''; configWoDepartmentId=''; doneMethod:'scan'|'m18'='m18';
   settingsReady=false; environment='unverified'; environmentError=''; allowWrites=false; importWarning=''; importReviewed=false;
   operationDate=this.localDate(); operation:OperationState|null=null; workflowBusy=false;
-  recoveryConfirmation=''; abandonedOperations:{operation:OperationState;closedAt:string;reason:string}[]=[];
+  recoveryConfirmation=''; deleteFailedSet=false; skippedWeeded=0; skippedPartial=0;     deleteSetJobsChecked=false;  abandonedOperations:{operation:OperationState;closedAt:string;reason:string}[]=[];
   flowLibrary=''; flowLocation=''; flowLocations:Choice[]=[]; flowItems:ReportItem[]=[];
   flowInvalid=0; flowSkipped=0; flowLoaded=false; flowProgress='';
   scanAttempts:{[pid:string]:string}={}; historicalSets:{id:string;name:string}[]=[];historicalItems:ReportItem[]=[];
@@ -47,7 +47,7 @@ export class MainComponent implements OnDestroy {
 
   ngOnDestroy():void{this.stopJobPolling();}
   startJobPolling():void{
-    if(!this.operation?.instanceId || this.operation.stage==='complete' || this.operation.stage==='failed')return;
+    if(!this.settingsReady||!this.operation?.instanceId || this.operation.stage==='complete' || this.operation.stage==='failed')return;
     this.stopJobPolling();this.jobPollingEnabled=true;
     this.jobPollingMessage='Automatická kontrola každých 30 sekund; běh jobu v Almě pokračuje i po zavření aplikace.';
     this.jobTimer=setInterval(()=>{void this.pollJobOnce();},30000);
@@ -63,8 +63,9 @@ export class MainComponent implements OnDestroy {
     try{
       const op=this.operation;
       const status=await this.api.jobStatus(op.instanceId);
+      if(this.operation!==op)return;
       this.jobPollingMessage=`Job ${op.instanceId}: ${status||'neznámý stav'} (${new Date().toLocaleTimeString()})`;
-      if(status.startsWith('COMPLETED') || status==='FAILED' || status==='CANCELED' || status==='CANCELLED'){
+      if(this.isTerminalStatus(status)){
         this.stopJobPolling();
         // A terminal status must be followed by checking every member, not just the API status.
         await this.checkOperation();
@@ -125,6 +126,193 @@ export class MainComponent implements OnDestroy {
     return this.sourceMetadataFromSetName(String(detail?.name||''));
   }
   get pendingOperation():boolean{return !!this.operation && this.operation.stage!=='complete';}
+  get canCloseFailedOperation():boolean {
+    return !!this.operation && ['failed','new','set_created','members_added'].includes(this.operation.stage) && this.settingsReady && !this.workflowBusy;
+  }
+  get canDeleteFailedSet():boolean {
+    const op=this.operation;
+    return !!op && op.kind==='weeding' && !!op.setId && this.canWrite;
+  }
+  async closeFailedOperation():Promise<void>{
+    const op=this.operation;
+    if(!op || !this.canCloseFailedOperation || this.recoveryConfirmation.trim()!==op.setName)return;
+    this.workflowBusy=true;this.error='';this.message='';
+    const previous=this.abandonedOperations;
+    let archived=false;
+    try{
+      if(op.instanceId){
+        const status=await this.api.jobStatus(op.instanceId);
+        if(!this.isTerminalStatus(status))throw new Error('Job is not terminal: '+status);
+        op.jobStatus=status;
+      }
+      if(this.deleteFailedSet){
+        if(!this.deleteSetJobsChecked || op.jobStatus==='COMPLETED_SUCCESS')throw new Error(this.translate.instant('deleteNotSafe'));
+        if(!this.canDeleteFailedSet)throw new Error('Set deletion is not permitted.');
+        await this.api.verifyMembers(op.setId,op.memberIds);
+        for(const pid of op.memberIds){
+          const live=await this.liveItem(pid);
+          if(live.weedingNumber||live.weedingDate||live.libraryCode!==op.library||live.locationCode!==op.location||live.workOrderCode!==this.woWeeding||live.processType!=='WORK_ORDER_DEPARTMENT'||live.reason!==op.reason)
+            throw new Error('Set must be retained: item changed: '+pid);
+        }
+      }
+      this.abandonedOperations=[...previous,{operation:{...op},closedAt:new Date().toISOString(),reason:'close_pending'}];
+      // Archive before any irreversible deletion; retain the active guard until deletion returns.
+      await this.persistWorkflow();archived=true;
+      if(this.deleteFailedSet){await this.api.deleteFailedWeedingSet(op.setId,op.setName,op.memberIds);this.abandonedOperations[this.abandonedOperations.length-1].reason='failed_set_deleted';}
+      else this.abandonedOperations[this.abandonedOperations.length-1].reason='closed_after_terminal_or_unsent_operation';
+      this.operation=null;await this.persistWorkflow();
+      this.stopJobPolling();this.recoveryConfirmation='';this.deleteFailedSet=false;this.deleteSetJobsChecked=false;
+      this.phaseSaveError='';this.phaseSaveMessage='';this.jobPollingMessage='';this.resetLoadedItems();
+      this.message=this.translate.instant('closedFailed');
+    }catch(e:any){this.operation=op;if(!archived)this.abandonedOperations=previous;this.error=String(e?.message||e);if(archived){this.error+=' '+this.translate.instant('closeNotConfirmed');}}
+    finally{this.workflowBusy=false;}
+  }
+  private isTerminalStatus(status:string):boolean{return /^COMPLETED(?:_|$)/.test(status)||['FAILED','CANCELED','CANCELLED','ABORTED'].includes(status);}
+  private async submitM18(payload:string):Promise<string>{
+    const op=this.operation!;op.requestXml=payload;
+    await this.persistWorkflow();
+    try{return await this.api.runM18(payload);}
+    catch(e:any){
+      const raw=e?.error;const body=typeof raw==='string'?raw:JSON.stringify(raw??'');
+      const entry=raw?.errorList?.error?.[0]??raw?.errorList?.error??raw?.web_service_result?.errorList?.error?.[0]??raw?.web_service_result?.errorList?.error;
+      const field=(name:string)=>body.match(new RegExp('<'+name+'>([\\s\\S]*?)</'+name+'>'))?.[1]||String(entry?.[name]??'');
+      const code=field('errorCode');
+      op.apiError=JSON.stringify({status:Number(e?.status)||0,code,message:field('errorMessage').slice(0,2000),trackingId:field('trackingId').slice(0,200)});
+      if(Number(e?.status)===400 && ['402222','4022150'].includes(code)){
+        op.stage='failed';op.error=this.translate.instant(code==='402222'?'jobRateLimit':'jobRestBlocked');
+        await this.persistWorkflow();throw new Error(op.error+' ('+code+')');
+      }
+      throw e;
+    }
+  }
+  get retrySequenceName():string {
+    return this.mappingEntries.find(x=>x.libraryCode===this.operation?.library)?.sequenceName||'';
+  }
+  get canRetryFailedWeeding():boolean {
+    const op=this.operation;
+    return !!op && op.kind==='weeding' && op.stage==='failed' && !!op.setId && !!op.weedingDate && op.jobStatus!=='COMPLETED_SUCCESS' && !!this.retrySequenceName && this.canWrite && !this.workflowBusy && (!!op.instanceId || /"code":"(402222|4022150)"/.test(op.apiError||''));
+  }
+  async retryFailedWeeding():Promise<void>{
+    const old=this.operation;
+    if(!old||this.deleteFailedSet||!this.canRetryFailedWeeding||!this.deleteSetJobsChecked||this.recoveryConfirmation.trim()!==old.setName)return;
+    this.error='';this.message='';this.workflowBusy=true;
+    const sequence=this.retrySequenceName;
+    try{
+      if(old.instanceId){const status=await this.api.jobStatus(old.instanceId);if(!this.isTerminalStatus(status)||status==='COMPLETED_SUCCESS')throw new Error(this.translate.instant('retryUnsafe'));}
+      if(!old.weedingDate||!/^\d{4}-\d{2}-\d{2}$/.test(old.weedingDate)||!this.allowedReasons.includes(old.reason))throw new Error(this.translate.instant('retryUnsafe'));
+      const detail=await this.api.getSetDetail(old.setId);
+      const source=this.sourceMetadataFromDetail(detail);
+      if(String(detail?.id||'')!==old.setId||String(detail?.name||'')!==old.setName||String(detail?.type?.value??detail?.type??'').toUpperCase()!=='ITEMIZED'||!source||source.library!==old.library||source.location!==old.location||source.reason!==old.reason)throw new Error(this.translate.instant('retryUnsafe'));
+      const note=String(detail?.note||'');
+      const m=note.match(/\[ODPISY_PHASES_V1\]([\s\S]*?)\[\/ODPISY_PHASES_V1\]/);
+      if(note.includes('[ODPISY_RECOVERY_V1]'))throw new Error(this.translate.instant('retryUnsafe'));
+      if(m){const phases=JSON.parse(m[1]);if(phases.weeding?.stage==='complete'||phases.wo||phases.move)throw new Error(this.translate.instant('retryUnsafe'));}
+      await this.api.verifyMembers(old.setId,old.memberIds);
+      if(!old.memberIds.length)throw new Error(this.translate.instant('retryUnsafe'));
+      for(const pid of old.memberIds){
+        const x=await this.liveItem(pid);
+        if(x.libraryCode!==old.library||x.locationCode!==old.location||x.workOrderCode!==this.woWeeding||x.processType!=='WORK_ORDER_DEPARTMENT'||x.reason!==old.reason||x.weedingDate||x.weedingNumber)throw new Error(this.translate.instant('retryUnsafe')+' '+pid);
+      }
+      const locationId=await this.api.locationId(old.library,old.location);
+      const name=old.setName.slice(0,180)+'-retry-'+Date.now();
+      const xml=createNumberPayload(old.setId,name,locationId,sequence,new Date(old.weedingDate+'T12:00:00').getTime());
+      // Archive the old attempt first, then persist an uncertain-submission guard before any POST.
+      this.abandonedOperations=[...this.abandonedOperations,{operation:{...old},closedAt:new Date().toISOString(),reason:'retry_previous_attempt'}];
+      await this.persistWorkflow();
+      this.deleteSetJobsChecked=false;this.recoveryConfirmation='';
+      this.operation={...old,instanceId:'',stage:'post_maybe_sent',createdAt:new Date().toISOString(),error:'',jobStatus:undefined,jobEvents:undefined,apiError:undefined,resultByPid:undefined,requestXml:xml};
+      await this.persistWorkflow();
+      const instance=await this.submitM18(xml);
+      this.operation.instanceId=instance;this.operation.stage='submitted';await this.persistWorkflow();
+      this.deleteSetJobsChecked=false;this.recoveryConfirmation='';this.deleteFailedSet=false;
+      this.startJobPolling();this.message=this.translate.instant('retrySubmitted')+' '+instance;
+    }catch(e:any){this.error=String(e?.message||e);if(this.operation!==old&&this.operation){this.operation.error=this.error;try{await this.persistWorkflow();}catch{}}}
+    finally{this.workflowBusy=false;}
+  }
+  get canOpenHistoricalFailure():boolean {
+    if(!this.setDetail||String(this.setDetail.id)!==this.selectedHistoricalSet||this.pendingOperation||!this.canWrite||this.workflowBusy||this.historyLoading)return false;
+    try{
+      const note=String(this.setDetail.note||'');
+      if(note.includes('[ODPISY_RECOVERY_V1]'))return false;
+      const m=note.match(/\[ODPISY_PHASES_V1\]([\s\S]*?)\[\/ODPISY_PHASES_V1\]/);if(!m)return false;
+      const phases=JSON.parse(m[1]);
+      return phases.weeding?.stage==='failed' && /^\d{10,}$/.test(String(phases.weeding.instanceId||'')) && !phases.wo && !phases.move;
+    }catch{return false;}
+  }
+  async openHistoricalFailure():Promise<void>{
+    if(!this.canOpenHistoricalFailure)return;
+    this.workflowBusy=true;this.error='';this.message='';
+    const prior=this.operation,chosen=this.selectedHistoricalSet;
+    try{
+      const d=await this.api.getSetDetail(chosen);
+      const name=String(d?.name||''),note=String(d?.note||''),src=this.sourceMetadataFromDetail(d);
+      if(chosen!==this.selectedHistoricalSet||String(d?.id||'')!==chosen||!src||!name.startsWith('ODP-')||name.startsWith('ODP-DISCOVERY-')||String(d?.type?.value??d?.type??'').toUpperCase()!=='ITEMIZED'||String(d?.content?.value??d?.content??'').toUpperCase()!=='ITEM'||note.includes('[ODPISY_RECOVERY_V1]'))throw new Error(this.translate.instant('retryUnsafe'));
+      const m=note.match(/\[ODPISY_PHASES_V1\]([\s\S]*?)\[\/ODPISY_PHASES_V1\]/);if(!m)throw new Error(this.translate.instant('retryUnsafe'));
+      const phases=JSON.parse(m[1]),phase=phases.weeding;
+      if(phase?.stage!=='failed'||!/^\d{10,}$/.test(String(phase.instanceId||''))||phases.wo||phases.move)throw new Error(this.translate.instant('retryUnsafe'));
+      const status=await this.api.jobStatus(String(phase.instanceId));if(!this.isTerminalStatus(status))throw new Error(this.translate.instant('retryUnsafe'));
+      const members=await this.api.members(chosen);
+      if(!members.length||members.length!==Number(phase.count)||new Set(members).size!==members.length)throw new Error(this.translate.instant('retryUnsafe'));
+      // For old 1.0.x records the original planned date is not always stored; do not infer it from the creation date.
+      this.operation={kind:'weeding',stage:'failed',setId:chosen,setName:name,instanceId:String(phase.instanceId),library:src.library,location:src.location,targetLocation:src.location,reason:src.reason,memberIds:members,numbersBefore:{},datesBefore:{},createdAt:String(phase.checkedAt||''),weedingDate:this.almaWeedingDay(String(phase.plannedWeedingDate||phase.weedingDate||''))||undefined,error:String(phase.error||status),jobStatus:status};
+      await this.persistWorkflow();this.recoveryConfirmation='';this.deleteFailedSet=false;this.deleteSetJobsChecked=false;
+      this.message=this.translate.instant('restoredAttempt');
+    }catch(e:any){this.operation=prior;this.error=String(e?.message||e);}
+    finally{this.workflowBusy=false;}
+  }
+  async restoreClosedAttempt(index:number):Promise<void>{
+    const entry=this.abandonedOperations[index];
+    if(!entry||!this.canRestoreClosedAttempt(index)||this.workflowBusy)return;
+    this.workflowBusy=true;this.error='';this.message='';
+    const previous=this.operation;
+    try{
+      const op=entry.operation;
+      const detail=await this.api.getSetDetail(op.setId);
+      const source=this.sourceMetadataFromDetail(detail);
+      if(String(detail?.id||'')!==op.setId||String(detail?.name||'')!==op.setName||String(detail?.type?.value??detail?.type??'').toUpperCase()!=='ITEMIZED'||!source||source.library!==op.library||source.location!==op.location||source.reason!==op.reason)throw new Error(this.translate.instant('retryUnsafe'));
+      await this.api.verifyMembers(op.setId,op.memberIds);
+      if(op.instanceId&&!this.isTerminalStatus(await this.api.jobStatus(op.instanceId)))throw new Error(this.translate.instant('retryUnsafe'));
+      this.operation={...op};await this.persistWorkflow();
+      this.recoveryConfirmation='';this.deleteFailedSet=false;this.deleteSetJobsChecked=false;
+      this.tab='history';this.message=this.translate.instant('restoredAttempt');
+    }catch(e:any){this.operation=previous;this.error=String(e?.message||e);}
+    finally{this.workflowBusy=false;}
+  }
+  canRestoreClosedAttempt(index:number):boolean {
+    const entry=this.abandonedOperations[index];
+    return !!entry && !!entry.operation.setId && entry.operation.stage==='failed' && entry.reason==='closed_after_terminal_or_unsent_operation' && !this.pendingOperation && this.canWrite && !this.workflowBusy && !this.abandonedOperations.slice(index+1).some(x=>x.operation.setId===entry.operation.setId);
+  }
+  async adoptManualWeeding():Promise<void>{
+    const op=this.operation;
+    if(!op||op.kind!=='weeding'||op.stage!=='failed'||!op.setId||!this.canWrite||this.workflowBusy||this.recoveryConfirmation.trim()!==op.setName)return;
+    this.workflowBusy=true;this.error='';this.message='';
+    try{
+      if(op.instanceId&&!this.isTerminalStatus(await this.api.jobStatus(op.instanceId)))throw new Error('Job is not terminal');
+      const detail=await this.api.getSetDetail(op.setId);
+      const source=this.sourceMetadataFromDetail(detail);
+      if(String(detail?.id||'')!==op.setId||String(detail?.name||'')!==op.setName||String(detail?.type?.value??detail?.type??'').toUpperCase()!=='ITEMIZED'||!source||source.library!==op.library||source.location!==op.location||source.reason!==op.reason||!op.memberIds.length)throw new Error(this.translate.instant('retryUnsafe'));
+      await this.api.verifyMembers(op.setId,op.memberIds);
+      const numbers=new Set<string>();let day='';
+      for(const pid of op.memberIds){
+        const x=await this.liveItem(pid);const d=this.almaWeedingDay(x.weedingDate||'');
+        if(x.libraryCode!==op.library||x.locationCode!==op.location||x.workOrderCode!==this.woWeeding||x.processType!=='WORK_ORDER_DEPARTMENT'||x.reason!==op.reason||!this.allowedReasons.includes(x.reason)||!x.weedingNumber||!d||numbers.has(x.weedingNumber)||(day&&day!==d))throw new Error('Manual recovery not verified: '+pid);
+        numbers.add(x.weedingNumber);day=d;
+      }
+      // Keep original failure, store recovery separately. Never change Alma item data.
+      const note=String(detail?.note??'');
+      const recovery={verifiedAt:new Date().toISOString(),instanceId:op.instanceId,count:op.memberIds.length,weedingDate:day};
+      const updated=note.replace(/\n?\[ODPISY_RECOVERY_V1\][\s\S]*?\[\/ODPISY_RECOVERY_V1\]/,'')+'\n[ODPISY_RECOVERY_V1]'+JSON.stringify(recovery)+'[/ODPISY_RECOVERY_V1]';
+      if(this.environment==='sandbox')await this.api.updateSetMetadata(op.setId,String(detail?.description??''),updated);
+      this.abandonedOperations=[...this.abandonedOperations,{operation:{...op,recoveredWeedingDate:day},closedAt:recovery.verifiedAt,reason:'manual_weeding_verified'}];
+      this.operation=null;await this.persistWorkflow();this.resetLoadedItems();this.stopJobPolling();
+      this.message=this.translate.instant('manualRecovered');
+    }catch(e:any){this.operation=op;this.error=String(e?.message||e);}
+    finally{this.workflowBusy=false;}
+  }
+  exportOperationDiagnostics():void{
+    const data={version:'1.1.0',institution:this.instCode,environment:this.environment,operation:this.operation,closed:this.abandonedOperations};
+    this.downloadText('odpisy-diagnostics.json',JSON.stringify(data,null,2),'application/json;charset=utf-8');
+  }
   /** Only a POST with no recorded job instance may be manually closed after independent verification. */
   get canCloseUncertainOperation():boolean {
     return !!this.operation && this.operation.stage==='post_maybe_sent' && !this.operation.instanceId
@@ -138,10 +326,10 @@ export class MainComponent implements OnDestroy {
     try{
       // This does not create, retry, cancel or delete any Alma job or set.
       // The user must verify the exact job in Monitor Jobs independently.
-      this.abandonedOperations=[...previousArchive,{operation:{...op},closedAt:new Date().toISOString(),reason:'user_confirmed_no_job_in_monitor_jobs'}].slice(-50);
+      this.abandonedOperations=[...previousArchive,{operation:{...op},closedAt:new Date().toISOString(),reason:'user_confirmed_no_job_in_monitor_jobs'}];
       this.operation=null;
       await this.persistWorkflow();
-      this.recoveryConfirmation='';this.stopJobPolling();
+      this.recoveryConfirmation='';this.stopJobPolling();this.resetLoadedItems();this.deleteFailedSet=false;this.deleteSetJobsChecked=false;
       this.message='Nedokončený pokus byl ukončen pouze v aplikaci. Diagnostický záznam byl zachován. V Almě nebylo nic změněno.';
     }catch(e:any){
       this.operation=op;this.abandonedOperations=previousArchive;
@@ -155,7 +343,6 @@ export class MainComponent implements OnDestroy {
     if(op.stage==='complete') return 'workflow-panel-success';
     return 'workflow-panel-pending';
   }
-  get alreadyWeededItems():ReportItem[]{return this.items.filter(x=>!!x.weedingNumber||!!x.weedingDate);}
   /** Normalize Alma date or datetime to YYYY-MM-DD. */
   private almaWeedingDay(value:string):string {
     const m=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -196,6 +383,8 @@ export class MainComponent implements OnDestroy {
          String(detail?.type?.value??detail?.type??'').toUpperCase()!=='ITEMIZED')
         throw new Error('Nepotvrzený historický set');
       const raw=String(detail?.note||'');
+      const recovered=raw.match(/\[ODPISY_RECOVERY_V1\]([\s\S]*?)\[\/ODPISY_RECOVERY_V1\]/);
+      if(recovered){const date=this.almaWeedingDay(String(JSON.parse(recovered[1])?.weedingDate||''));if(date){this.historyDates[setId]=date;this.historyDateSources[setId]='metadata';return;}}
       const match=raw.match(/\[ODPISY_PHASES_V1\]([\s\S]*?)\[\/ODPISY_PHASES_V1\]/);
       if(match){
         let phases:any;
@@ -214,7 +403,7 @@ export class MainComponent implements OnDestroy {
     const day=this.historyDates[setId];
     return day ? day+(this.historyDateSources[setId]==='set'?' (datum vytvoření setu)':' (datum odpisu)') : '';
   }
-  get readyToWeed():boolean{return this.canWrite && this.loaded && this.invalidCount===0 && !!this.selectedReason && this.reportItems.length>0 && this.reportItems.every(x=>x.itemPid && !x.weedingNumber && !x.weedingDate) && !!this.chosenConfig?.sequenceName && !this.pendingOperation && !this.workflowBusy;}
+  get readyToWeed():boolean{return this.canWrite && this.loaded && this.library===this.loadedLibrary && this.location===this.loadedLocation && this.invalidCount===0 && !!this.selectedReason && this.reportItems.length>0 && this.reportItems.every(x=>x.itemPid && !x.weedingNumber && !x.weedingDate) && !!this.chosenConfig?.sequenceName && !this.pendingOperation && !this.workflowBusy;}
   get readyToScan():boolean{return this.canWrite && !this.pendingOperation && this.flowLoaded && this.tab==='done' && this.flowInvalid===0 && this.flowItems.length>0 && !!this.chosenFlowConfig?.scanCode && !this.workflowBusy;}
   get readyToWoJob():boolean{return !!this.workflowSourceSetId && this.canWrite && !this.pendingOperation && this.flowLoaded && this.tab==='done' && this.flowInvalid===0 && this.flowItems.length>0 && /^\d{10,}$/.test(this.chosenFlowConfig?.woDepartmentId||'') && !this.workflowBusy;}
   get readyToMove():boolean{return !!this.workflowSourceSetId && this.canWrite && this.flowLoaded && this.tab==='move' && this.flowInvalid===0 && this.flowItems.length>0 && !!this.chosenFlowConfig?.locationCode && !this.pendingOperation && !this.workflowBusy;}
@@ -230,7 +419,9 @@ export class MainComponent implements OnDestroy {
       await this.loadLibraries();
       this.parseWithdrawalMappings();
       if(Array.isArray(c?.librarySettings)) this.mappingEntries=this.parseLibrarySettings(c.librarySettings);
+      let savedEnvironment='',savedInstitution='';
       try { const st:any=await firstValueFrom(this.settings.get());
+        savedEnvironment=String(st?.environment||'');savedInstitution=String(st?.institution||'');
         this.operation=st?.operation||null;this.scanAttempts=st?.scanAttempts||{};
         this.abandonedOperations=Array.isArray(st?.abandonedOperations)?st.abandonedOperations:[];this.settingsReady=true;
       } catch(e:any) { this.error='Nepodařilo se načíst bezpečnostní stav operací: '+String(e?.message||e); }
@@ -247,6 +438,8 @@ export class MainComponent implements OnDestroy {
         this.allowWrites=false;this.importWarning='Konfigurace patří jiné instituci. Projděte všechna mapování a potvrďte kontrolu.';
       }
 
+      if((savedEnvironment&&savedEnvironment!==this.environment)||(savedInstitution&&savedInstitution!==this.instCode)){this.settingsReady=false;this.environmentError=this.translate.instant('workflowEnvironmentMismatch');}
+      if(this.settingsReady&&this.operation?.instanceId && !['complete','failed'].includes(this.operation.stage))this.startJobPolling();
     } catch(e:any){ this.error=e?.message||'Initialization failed'; }
   }
   get configMode(){return window.location.hash.toLowerCase().includes('/config');}
@@ -270,7 +463,7 @@ export class MainComponent implements OnDestroy {
   get usedReasons(){return this.allowedReasons.map(reason=>({reason,count:this.items.filter(x=>x.reason===reason).length})).filter(x=>x.count>0);}
   chooseReason(reason:string){this.selectedReason=reason;this.page=1;}
   changePage(delta:number){this.page=Math.min(this.totalPages,Math.max(1,this.page+delta));}
-  private resetLoadedItems(){this.items=[];this.loaded=false;this.selectedReason='';this.page=1;this.lastLoadedAt=null;}
+  private resetLoadedItems(){this.items=[];this.loaded=false;this.selectedReason='';this.page=1;this.lastLoadedAt=null;this.skippedWeeded=0;this.skippedPartial=0;}
   onLocationChange(){this.resetLoadedItems();}
   private reportMetadata():ReportMetadata{
     const useHistory=!!this.historicalItems.length;
@@ -468,6 +661,7 @@ export class MainComponent implements OnDestroy {
   }
   private phaseSummary(note:string):string[]{
     const match=String(note).match(/\[ODPISY_PHASES_V1\]([\s\S]*?)\[\/ODPISY_PHASES_V1\]/);
+    if(!match && note.includes('[ODPISY_RECOVERY_V1]'))return [this.translate.instant('manualRecoveredShort'),'2 WO: bez záznamu','3 Přesun: bez záznamu'];
     if(!match)return ['1 Odpis: bez záznamu', '2 WO: bez záznamu', '3 Přesun: bez záznamu'];
     try{
       const stages=JSON.parse(match[1]);
@@ -475,7 +669,8 @@ export class MainComponent implements OnDestroy {
         const stage=stages[key];
         if(!stage)return `${i+1}/3 ${['Odpis','WO','Přesun'][i]}: nezahájeno`;
         const status=stage.stage==='complete'?'DOKONČENO':stage.stage==='failed'?'CHYBA':String(stage.stage);
-        return `${i+1}/3 ${['Odpis','WO','Přesun'][i]}: ${status} · ${stage.count??'?'} jednotek · M18 ${stage.instanceId??'—'}${stage.error?' · '+stage.error:''}`;
+        const recovered=key==='weeding' && /\[ODPISY_RECOVERY_V1\]/.test(note)?' · '+this.translate.instant('manualRecoveredShort'):'';
+        return `${i+1}/3 ${['Odpis','WO','Přesun'][i]}: ${status} · ${stage.count??'?'} jednotek · M18 ${stage.instanceId??'—'}${stage.error?' · '+stage.error:''}${recovered}`;
       });
     }catch{return ['NEPLATNÁ STRUKTURA HISTORIE – zkontrolujte poznámku'];}
   }
@@ -504,10 +699,12 @@ export class MainComponent implements OnDestroy {
       let phases:any={};
       if(current){try{phases=JSON.parse(current[1]);}catch{throw new Error('V poznámce jsou poškozená data fází – ručně zkontrolujte');}}
       const previous=phases[op.kind];
-      if(previous?.instanceId && previous.instanceId!==op.instanceId)
-        throw new Error('Pro tuto fázi je již evidovaná jiná instance. Změnu nejprve ručně posuďte.');
+      if(previous?.instanceId && previous.instanceId!==op.instanceId){
+        if(previous.stage!=='failed'||!this.abandonedOperations.some(x=>x.reason==='retry_previous_attempt'&&x.operation.setId===op.setId&&x.operation.kind===op.kind&&x.operation.instanceId===previous.instanceId))throw new Error('Pro tuto fázi je již evidovaná jiná instance. Změnu nejprve ručně posuďte.');
+        phases.previousAttempts=[...(Array.isArray(phases.previousAttempts)?phases.previousAttempts:[]),{kind:op.kind,...previous}];
+      }
       phases[op.kind]={stage:op.stage,instanceId:op.instanceId,checkedAt:new Date().toISOString(),
-        count:op.memberIds.length,weedingDate:op.kind==='weeding'&&op.stage==='complete'?op.weedingDate:undefined,failedCount:op.kind==='wo'?Object.values(op.resultByPid||{}).filter(x=>x!=='OK').length:undefined,error:(op.error||'').slice(0,500)};
+        count:op.memberIds.length,weedingDate:op.kind==='weeding'&&op.stage==='complete'?op.weedingDate:undefined,plannedWeedingDate:op.kind==='weeding'?op.weedingDate:undefined,failedCount:op.kind==='wo'?Object.values(op.resultByPid||{}).filter(x=>x!=='OK').length:undefined,error:(op.error||'').slice(0,500)};
       const prefix=note.replace(marker,'').trim();
       const nextNote=(prefix?prefix+'\n':'')+'[ODPISY_PHASES_V1]'+JSON.stringify(phases)+'[/ODPISY_PHASES_V1]';
       // Do not use window.confirm(): it is blocked by the Alma sandbox iframe.
@@ -624,6 +821,7 @@ export class MainComponent implements OnDestroy {
       sequenceName:this.configSequence.trim(),scanMode:this.configScanMode,scanCode:this.configScanCode.trim(),woDepartmentId:this.configWoDepartmentId.trim()};
     const index=this.mappingEntries.findIndex(x=>x.libraryCode===entry.libraryCode);
     if(index>=0)this.mappingEntries[index]=entry;else this.mappingEntries.push(entry);
+    this.message=this.translate.instant('mappingSaveReminder');
     this.mappingEntries.sort((a,b)=>a.libraryCode.localeCompare(b.libraryCode));
     this.withdrawalMappings=this.serializeWithdrawalMappings();
   }
@@ -648,6 +846,7 @@ export class MainComponent implements OnDestroy {
   private serializeWithdrawalMappings(){return this.mappingEntries.filter(x=>x.locationCode).map(x=>`${x.libraryCode}=${x.locationCode}`).join('\n');}
 
   async load(preserveReason=false){
+    if(this.loading||(this.workflowBusy&&!preserveReason))return;
     const reasonToKeep=preserveReason?this.selectedReason:'';
     this.error='';this.message='';this.resetLoadedItems();
     if(!this.library||!this.location)return;
@@ -656,7 +855,11 @@ export class MainComponent implements OnDestroy {
     const selectedLibrary=this.library, selectedLocation=this.location;
     const collected:ReportItem[]=[];
     try {
-      collected.push(...await this.discoverItems(selectedLibrary,selectedLocation,this.woWeeding,(n,total)=>this.message=`${n}/${total}`));
+      const found=await this.discoverItems(selectedLibrary,selectedLocation,this.woWeeding,(n,total)=>this.message=`${n}/${total}`);
+      this.skippedWeeded=found.filter(x=>!!x.weedingNumber&&!!x.weedingDate).length;
+      this.skippedPartial=found.filter(x=>!!x.weedingNumber!==!!x.weedingDate).length;
+      if(selectedLibrary!==this.library||selectedLocation!==this.location)throw new Error('Selection changed during loading');
+      collected.push(...found.filter(x=>!x.weedingNumber&&!x.weedingDate));
       collected.sort((a,b)=>a.inventoryNumber.localeCompare(b.inventoryNumber,undefined,{numeric:true,sensitivity:'base'})
         || a.barcode.localeCompare(b.barcode));
       this.items=collected;this.loaded=true;this.loadedLibrary=selectedLibrary;this.loadedLocation=selectedLocation;
@@ -691,9 +894,9 @@ export class MainComponent implements OnDestroy {
         const itemPid=members[cursor++];
         try{
           const live=await this.liveItem(itemPid);
-          if(live.itemPid!==itemPid||live.libraryCode!==libraryCode||live.locationCode!==locationCode||live.workOrderCode!==woCode||!live.reason.trim()||live.processType!=='WORK_ORDER_DEPARTMENT')
+          if(live.itemPid!==itemPid||live.libraryCode!==libraryCode||live.locationCode!==locationCode||live.workOrderCode!==woCode||live.processType!=='WORK_ORDER_DEPARTMENT')
             throw new Error('Jednotka již neodpovídá vyhledávání: '+itemPid);
-          results.push({...live,valid:this.allowedReasons.includes(live.reason) && (woCode!==this.woWeeding||(!live.weedingNumber&&!live.weedingDate))});
+          results.push({...live,valid:this.allowedReasons.includes(live.reason)});
           progress(++done,members.length);
         }catch(e:unknown){failure=e;}
       }
@@ -724,7 +927,12 @@ export class MainComponent implements OnDestroy {
       enumeration:[d?.enumeration_a,d?.enumeration_b,d?.chronology_i].filter(Boolean).join(' / ')};
   }
   private async persistWorkflow():Promise<void>{
-    await firstValueFrom(this.settings.set({operation:this.operation,scanAttempts:this.scanAttempts,abandonedOperations:this.abandonedOperations}));
+    // Keep the 50 most recent closed attempts (legacy limit); full request XML only for latest three.
+    // Export diagnostics before closing if a permanent audit copy is required.
+    const recent=this.abandonedOperations.slice(-50);
+    const compact=recent.map((entry,i)=>i<recent.length-3?{...entry,operation:{...entry.operation,requestXml:undefined}}:entry);
+    await firstValueFrom(this.settings.set({operation:this.operation,scanAttempts:this.scanAttempts,abandonedOperations:compact,environment:this.environment,institution:this.instCode}));
+    this.abandonedOperations=compact;
   }
   private assertWritable():void {
     if(!this.canWrite)throw new Error('Zápis je vypnutý. Ověřte prostředí a povolte zápisy v nastavení.');
@@ -796,14 +1004,15 @@ export class MainComponent implements OnDestroy {
       if(!this.readyToWeed)throw new Error('Výběr není validní nebo nejsou povolené zápisy.');
       const lib=this.library,loc=this.location,reason=this.selectedReason;
       const before=this.reportItems.map(x=>String(x.itemPid||''));
+      const confirmedSequence=this.chosenConfig!.sequenceName;
       this.workflowBusy=true;this.flowProgress='Ověřuji aktuální stav sbírky…';
       // Collection-wide reason validation must be performed again immediately before any POST.
       await this.load(true);
-      if(this.loadedLibrary!==lib||this.loadedLocation!==loc||this.invalidCount!==0)throw new Error('Sbírka se změnila nebo obsahuje chybné důvody.');
+      if(this.loadedLibrary!==lib||this.loadedLocation!==loc||this.library!==lib||this.location!==loc||!this.loaded||this.invalidCount!==0)throw new Error('Sbírka se změnila nebo obsahuje chybné důvody.');
       const group=this.items.filter(x=>x.reason===reason);
       if(!this.sameMembers(group.map(x=>String(x.itemPid||'')),before))throw new Error('Počet nebo členství skupiny se změnilo; odpis byl zastaven.');
       const cfg=this.mappingEntries.find(x=>x.libraryCode===lib);
-      if(!cfg?.sequenceName?.trim())throw new Error('Pro knihovnu není nastavená úbytková řada.');
+      if(!cfg?.sequenceName?.trim()||cfg.sequenceName!==confirmedSequence)throw new Error('Pro knihovnu není nastavena nebo se změnila nastavená úbytková řada.');
       const today=this.operationDate;
       if(!/^\d{4}-\d{2}-\d{2}$/.test(today)||Number.isNaN(Date.parse(today+'T12:00:00')))throw new Error('Nesprávné datum.');
       const numberPre:{[pid:string]:string}={},datePre:{[pid:string]:string}={};
@@ -824,17 +1033,19 @@ export class MainComponent implements OnDestroy {
       await this.persistWorkflow();
       this.flowProgress='Vytvářím historickou sadu…';
       await this.createVerifiedSet(name,members);
+      await this.api.verifyMembers(this.operation.setId,members);
+      for(const pid of members){const actual=await this.liveItem(pid);if(actual.libraryCode!==lib||actual.locationCode!==loc||actual.workOrderCode!==this.woWeeding||actual.processType!=='WORK_ORDER_DEPARTMENT'||actual.reason!==reason||actual.weedingNumber||actual.weedingDate)throw new Error('Jednotka se změnila před odesláním M18: '+pid);}
       const xml=createNumberPayload(this.operation.setId,name,locationId,cfg.sequenceName,new Date(today+'T12:00:00').getTime());
       this.flowProgress='Odesílám M18…';
       this.operation.stage='post_maybe_sent';await this.persistWorkflow();
-      const instance=await this.api.runM18(xml);
+      const instance=await this.submitM18(xml);
       this.operation.instanceId=instance;this.operation.stage='submitted';await this.persistWorkflow();
       this.startJobPolling();
-      this.message='Job byl přijat. Instance '+instance+'. Pro dokončení použijte „Zkontrolovat job“.';
+      this.message='Job byl přijat. Instance '+instance+'. Pro dokončení použijte „Zkontrolovat zpracování“.';
       this.selectedReason=reason;
     }catch(e:any){
       this.error=e?.message||String(e);
-      if(this.operation){this.operation.error=this.error;try{await this.persistWorkflow();}catch{}}
+      if(this.operation&&this.operation.stage!=='complete'){this.operation.error=this.error;try{await this.persistWorkflow();}catch{}}
     }finally{this.workflowBusy=false;this.flowProgress='';}
   }
   async loadWorkflowItems():Promise<void>{
@@ -912,7 +1123,7 @@ export class MainComponent implements OnDestroy {
       this.operation.stage='members_added';await this.persistWorkflow();
       const payload=createWoPayload(this.operation.setId,name,cfg.woDepartmentId,this.woDone);
       this.operation.stage='post_maybe_sent';await this.persistWorkflow();
-      const instance=await this.api.runM18(payload);
+      const instance=await this.submitM18(payload);
       this.operation.instanceId=instance;this.operation.stage='submitted';await this.persistWorkflow();
       this.startJobPolling();
       this.message='M18 pro WO odeslán, instance '+instance+'. Job může mít částečné chyby; ověřte každou jednotku a report v Monitor Jobs.';
@@ -992,7 +1203,7 @@ export class MainComponent implements OnDestroy {
       this.operation.stage='members_added';await this.persistWorkflow();
       const payload=createMovePayload(this.operation.setId,name,locationId);
       this.operation.stage='post_maybe_sent';await this.persistWorkflow();
-      const instance=await this.api.runM18(payload);
+      const instance=await this.submitM18(payload);
       this.operation.instanceId=instance;this.operation.stage='submitted';await this.persistWorkflow();
       this.startJobPolling();
       this.message='M18 přesun přijat, instance '+instance+'. Před dalším zpracováním zkontrolujte dokončení.';
@@ -1001,13 +1212,32 @@ export class MainComponent implements OnDestroy {
     }finally{this.workflowBusy=false;this.flowProgress='';}
   }
   async checkOperation():Promise<void>{
+    if(this.workflowBusy||!this.settingsReady)return;
     this.error='';this.message='';
     if(!this.operation?.instanceId){this.error='Instance jobu není známá. Neposílejte další POST; ověřte Monitor Jobs.';return;}
     this.workflowBusy=true;
     try{
       const op=this.operation,status=await this.api.jobStatus(op.instanceId);
       if(!status){this.message='Job zatím nevrátil jednoznačný stav.';return;}
-      if(status.startsWith('COMPLETED') || status==='FAILED' || status==='CANCELED' || status==='CANCELLED'){
+      if(this.isTerminalStatus(status)){
+        op.jobStatus=status;await this.persistWorkflow();
+        if(status!=='COMPLETED_SUCCESS'){
+          op.stage='failed';op.error='Job '+op.instanceId+' skončil '+status;
+          await this.persistWorkflow();
+          this.stopJobPolling();
+          try{op.jobEvents=await this.api.jobEvents(op.instanceId);}catch{}
+          op.resultByPid={};
+          for(const pid of op.memberIds){
+            try{
+              const item=await this.liveItem(pid);
+              if(op.kind==='weeding')op.resultByPid[pid]=item.weedingNumber&&item.weedingDate?'WEEDING_DATA_PRESENT':item.weedingNumber||item.weedingDate?'INCOMPLETE_WEEDING_DATA':'NO_WEEDING_DATA';
+              else op.resultByPid[pid]=`location=${item.locationCode}; WO=${item.workOrderCode}; weeding=${item.weedingNumber||'-'}; date=${item.weedingDate||'-'}`;
+            }catch{op.resultByPid[pid]='NOT_VERIFIED';}
+          }
+          await this.persistWorkflow();
+          this.error=op.error;
+          if(this.environment==='sandbox')await this.recordCurrentJobInSet(true);return;
+        }
         const afterNumbers=new Set<string>();
         const failures:string[]=[];op.resultByPid=op.resultByPid||{};
         for(let i=0;i<op.memberIds.length;i++){
@@ -1050,14 +1280,16 @@ export class MainComponent implements OnDestroy {
         else this.message='Job '+op.instanceId+' skončil COMPLETED_SUCCESS a všechny jednotky prošly kontrolou.';
         // Metadata are updated AFTER verification. Failed metadata writes must not undo a verified job.
         // Persist source phase state, then read back metadata and set membership through Alma API.
-        await this.recordCurrentJobInSet(true);
-      } else if(status.startsWith('COMPLETED')){
-        op.stage='failed';op.error='Job '+op.instanceId+' skončil '+status+'. Neposílejte další POST.';
-        await this.persistWorkflow();this.stopJobPolling();this.error=op.error;
+        if(this.environment==='sandbox')await this.recordCurrentJobInSet(true);
       }else{
         this.message='Stav jobu '+op.instanceId+': '+status+'. Kontrolu můžete bezpečně opakovat.';
       }
-    }catch(e:any){this.error=e?.message||String(e);}
+    }catch(e:any){this.error=e?.message||String(e);
+      if(this.operation?.jobStatus==='COMPLETED_SUCCESS'){
+        this.operation.stage='failed';this.operation.error=this.error;
+        try{await this.persistWorkflow();}catch{}this.stopJobPolling();
+      }
+    }
     finally{this.workflowBusy=false;this.flowProgress='';}
   }
   async loadHistory(){

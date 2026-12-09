@@ -1,3 +1,15 @@
+## 1.1.0 — pending PSB verification
+
+- Filter existing or incomplete weeding data out of new batches, including counts, reason selection and exports.
+- Explicitly close terminal failed/unsent attempts, optionally delete an unchanged verified itemized set, and retain error history in user settings.
+- Reopen a closed or metadata-recorded failed set, retry the same set only after live checks, or adopt verified manual recovery without rewriting items.
+- Keep known rejected submissions (402222 / 4022150) separate from uncertain POST outcomes.
+- Persist terminal status before readback; show status, diagnostic events when available, and downloadable JSON diagnostics.
+- Keep original sequence configuration without additional attestation or XML checks.
+- Preserve all three original M18 templates and the empty_field condition; keep the per-user in-flight guard.
+- Add 19 mocked regression checks. Full Angular/ECA build, npm audit and PSB tests pending; dependency versions unchanged.
+
+
 ## 1.0.1 (2026-11-24)
 
 - Tisk Úbytkového seznamu: úbytkové číslo výrazně vlevo bez popisku; přírůstkové číslo vpravo menším písmem s popiskem „Přírůstkové číslo“. CSV a kontrolní tisk beze změny.

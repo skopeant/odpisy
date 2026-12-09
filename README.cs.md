@@ -2,7 +2,7 @@
 
 **Česky** | [English](README.md)
 
-**Aktuální verze: 1.0.1 (24. 11. 2026).**
+**Verze: 1.1.0 (před ověřením v PSB).**
 
 Cloud App pro řízené úbytkování fyzických jednotek v Ex Libris Alma. Podporuje více knihoven, samostatné mapování sbírek a úbytkových řad, pevné sety, historii jobů, tisk a CSV.
 
@@ -15,11 +15,16 @@ Cloud App pro řízené úbytkování fyzických jednotek v Ex Libris Alma. Podp
 
 Aplikace kontroluje členství setu a stav jednotek před zápisem i po něm. **Neopakuje automaticky job**, jehož výsledek není jistý. Úspěch a chyby v monitoru rozlišuje zelený a červený podklad.
 
-## Novinky ve verzi 1.0.1
+## Novinky ve verzi 1.1.0
 
-- **Tisk Úbytkového seznamu:** úbytkové číslo je hlavním údajem vlevo, větším písmem a bez popisku. Přírůstkové číslo je vpravo, menším písmem a s popiskem „Přírůstkové číslo“.
-- **Oprava neúspěšného spuštění jobu:** při uloženém stavu `post_maybe_sent` bez ID instance lze po nezávislém ověření v Alma Monitor Jobs a opsání přesného názvu setu ukončit pouze nedokončený stav aplikace. Diagnostika se uchová v uživatelském záznamu; žádný job se neopakuje a jednotky ani sety se nemění.
-- **Pozor:** potvrzení názvu setu nenahrazuje kontrolu v Alma Monitor Jobs. Pokud nelze bezpečně ověřit, že job nevznikl nebo neběží, pokus neukončujte. Původní příčina autorizační chyby nebyla dosud potvrzena.
+- Nový odpis obsahuje pouze jednotky bez úbytkového čísla **i** data; ostatní jsou vynechány ze seznamu, důvodů, tisku, CSV a nového setu.
+- Neúspěšný pokus lze ukončit, uchovat diagnostiku a pokračovat ve stejné sbírce. Volitelně lze smazat neúspěšný set v Almě po kontrole členství, úbytkových údajů a Monitor Jobs. Alma job ani jednotky se nemažou.
+- Původní neúspěšný set lze znovu otevřít, bezpečně opakovat nebo převzít ruční nápravu; částečný odpis se nikdy automaticky neopakuje nad celým setem.
+- Samostatné zacházení s chybami 402222 a 4022150, zachování ochrany při neznámém výsledku POST, automatické sledování stavu a stažení diagnostiky.
+- Název úbytkové řady se zadává v konfiguraci stejně jako dříve; bez dalšího potvrzení. Chybný název lze opravit a neúspěšný pokus bezpečně ukončit nebo opakovat.
+- Doplněné české a anglické texty nových funkcí. Původní XML šablony M18 zůstaly beze změny.
+
+**Testovací verze pro PSB.** Plné sestavení a reálné zápisové testy v Almě zatím nebyly provedeny. Viz [vydání a testy](RELEASE-1.1.0.md).
 
 ## Role a oprávnění
 
@@ -40,14 +45,15 @@ Datum odpisu v Historii pochází z metadat setu; pokud tam není, použije se d
 Lokální příkazy po inicializaci Ex Libris CLI:
 
 ```sh
-eca init
-eca start
+npm ci
+npm run test:workflow
 eca build
+eca start
 ```
 
-U staršího RC3 správce potvrdil úspěšné `eca build` i `eca start`. Verze 1.0.1 vyžaduje vlastní sestavení a provozní ověření v PSB.
+U staršího RC3 správce potvrdil úspěšné `eca build` i `eca start`. Verze 1.1.0 vyžaduje vlastní sestavení a provozní ověření v PSB.
 
-[Vydání 1.0.1 a kontrolní postup](RELEASE-1.0.1.md) · [Seznam změn](CHANGELOG.md)
+[Vydání 1.1.0 a kontrolní postup](RELEASE-1.1.0.md) · [Seznam změn](CHANGELOG.md)
 
 Podpora a hlášení chyb: https://github.com/skopeant/odpisy/issues
 

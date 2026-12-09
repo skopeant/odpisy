@@ -29,6 +29,11 @@ export interface OperationState {
   createdAt: string;
   weedingDate?: string;
   error: string;
+  jobStatus?: string;
+  recoveredWeedingDate?: string;
+  jobEvents?: string[];
+  requestXml?: string;
+  apiError?: string;
   resultByPid?: { [pid:string]:string };
 }
 function escapeXml(s: string): string {
@@ -202,6 +207,16 @@ export class WeedingAlmaApi {
       throw new Error('Mazání nepovoleno: nejde o pomocný logický set aplikace');
     await firstValueFrom(this.rest.call<any>({url:`/almaws/v1/conf/sets/${encodeURIComponent(setId)}`,method:HttpMethod.DELETE}));
   }
+  async deleteFailedWeedingSet(setId:string,expectedName:string,expectedMembers:string[]):Promise<void>{
+    const detail=await this.getSetDetail(setId);
+    if(String(detail?.id||'')!==setId||String(detail?.name||'')!==expectedName||!expectedName.startsWith('ODP-')||expectedName.startsWith('ODP-DISCOVERY-')||String(detail?.type?.value??detail?.type??'').toUpperCase()!=='ITEMIZED'||String(detail?.content?.value??detail?.content??'').toUpperCase()!=='ITEM'||!String(detail?.description||'').includes('[ODPISY_SOURCE_V1]'))throw new Error('Set identity not verified; deletion refused.');
+    const note=String(detail?.note||'');
+    if(note.includes('[ODPISY_RECOVERY_V1]'))throw new Error('Recovered set must not be deleted.');
+    const prior=note.match(/\[ODPISY_PHASES_V1\]([\s\S]*?)\[\/ODPISY_PHASES_V1\]/);
+    if(prior){const phases=JSON.parse(prior[1]);if(phases.weeding?.stage==='complete'||phases.wo||phases.move)throw new Error('Set has completed or downstream phases.');}
+    await this.verifyMembers(setId,expectedMembers);
+    await firstValueFrom(this.rest.call<any>({url:`/almaws/v1/conf/sets/${encodeURIComponent(setId)}`,method:HttpMethod.DELETE}));
+  }
   async createSet(name:string,description:string):Promise<string>{
     const xml=`<set><name>${escapeXml(name)}</name><description>${escapeXml(description)}</description><type>ITEMIZED</type><content>ITEM</content><private>false</private><status>ACTIVE</status><origin>UI</origin></set>`;
     const result=await this.postXml('/almaws/v1/conf/sets',xml);
@@ -262,6 +277,13 @@ export class WeedingAlmaApi {
   async jobStatus(instance:string):Promise<string>{
     const r=await this.get(`/almaws/v1/conf/jobs/M18/instances/${encodeURIComponent(instance)}?format=json`);
     return String((r as any)?.job_instance?.status?.value ?? (r as any)?.job_instance?.status ?? (r as any)?.status?.value ?? (r as any)?.status ?? valueOf(r,'status') ?? '');
+  }
+  async jobEvents(instance:string):Promise<string[]>{
+    if(!/^\d{10,}$/.test(instance))throw new Error('Invalid job instance ID');
+    const r=await this.get(`/almaws/v1/conf/jobs/M18/instances/${encodeURIComponent(instance)}/events?format=json`);
+    const raw=r?.event??r?.events?.event??r?.job_instance_events?.event??[];
+    const list=Array.isArray(raw)?raw:[raw];
+    return list.slice(0,20).map((x:any)=>[x?.type?.desc??x?.type?.value??x?.type,x?.message??x?.description??x?.desc].filter(v=>typeof v==='string').join(': ').slice(0,500)).filter(Boolean);
   }
   async validateScanner(library:string, woCode:string, mode:'circ_desk'|'department',code:string):Promise<void>{
     if(!code || !/^[A-Za-z0-9_-]+$/.test(code))throw new Error('Scan-in configuration has no valid desk/department code');

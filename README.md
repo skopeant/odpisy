@@ -2,7 +2,7 @@
 
 [Česky](README.cs.md) | **English**
 
-**Current release: 1.0.1 (24 November 2026).**
+**Version: 1.1.0 (pending PSB verification).**
 
 An Ex Libris Alma Cloud App for controlled physical item withdrawal in three phases. It supports multiple libraries with independent location and sequence configurations, fixed itemized sets, audit metadata, job monitoring, printing and CSV export.
 
@@ -15,11 +15,16 @@ An Ex Libris Alma Cloud App for controlled physical item withdrawal in three pha
 
 Membership and relevant item data are verified before and after writes. The app **does not automatically repeat** uncertain job submissions. The job monitor uses red/green backgrounds for failed/successful outcomes.
 
-## What's new in 1.0.1
+## What's new in 1.1.0
 
-- **Withdrawal list printout:** the weeding number appears in larger type on the left without a label; the accession/inventory number is smaller on the right with the Czech label “Přírůstkové číslo”.
-- **Recovery from an uncertain job submission:** when a saved `post_maybe_sent` operation has no instance ID, the user may close that app-only state **only after independently verifying in Alma Monitor Jobs that the job was neither created nor running**, and entering the exact set name. A diagnostic record is retained. No job is retried, and no set or item is modified.
-- **Limitation:** the underlying authorization error has not yet been explained. Release 1.0.1 addresses the resulting blocked workflow, not the cause of the rejected API request.
+- New weeding batches include only items with neither a weeding number nor a weeding date; other items are excluded from the list, reason counts, print, CSV and new set.
+- Close a failed attempt while retaining diagnostics, then process the same collection again. Optionally delete an unchanged failed set after membership, item-state and Monitor Jobs checks. No Alma job or physical item is deleted.
+- Reopen a retained failed set, retry safely, or adopt verified manual recovery. A partially processed set is never retried automatically in its entirety.
+- Explicit handling of errors 402222 and 4022150, preserved uncertain-POST safety guard, job monitoring, downloadable diagnostics.
+- Sequence names are configured as before, without additional attestation. A failed attempt can be diagnosed, closed or safely retried after correcting the configuration.
+- New UI strings in Czech and English. Existing M18 XML templates are unchanged.
+
+**Pending PSB verification.** Full build and live Alma write tests are still required. See [release and test checklist](RELEASE-1.1.0.md).
 
 ## Permissions
 
@@ -38,16 +43,17 @@ Configure library-to-sequence, original-to-target-location mappings and work ord
 After preparing the local Ex Libris Cloud App CLI environment:
 
 ```sh
-eca init
-eca start
+npm ci
+npm run test:workflow
 eca build
+eca start
 ```
 
-An earlier RC3 was successfully built and started by the maintainer. Version 1.0.1 requires its own build and functional verification in PSB.
+An earlier RC3 was successfully built and started by the maintainer. Version 1.1.0 requires its own build and functional verification in PSB.
 
 ## Publishing and support
 
-See [1.0.1 release and test checklist](RELEASE-1.0.1.md) and [changelog](CHANGELOG.md).
+See [1.1.0 release and test checklist](RELEASE-1.1.0.md) and [changelog](CHANGELOG.md).
 
 Support/issues: https://github.com/skopeant/odpisy/issues
 
