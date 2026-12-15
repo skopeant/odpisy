@@ -168,7 +168,7 @@ export function createWithdrawalPrintHtml(items: ReportItem[], info: ReportMetad
   const pageTitle=`${t('ubytkovy-seznam','weeding-list')}-${safeFilePart(info.libraryName.match(/\(([^)]+)\)\s*$/)?.[1]||info.libraryName)}-${safeFilePart(info.locationName.match(/\(([^)]+)\)\s*$/)?.[1]||info.locationName)}-${safeFilePart(info.selectedReason||t('vsechny-duvody','all-reasons'))}-${new Date().toISOString().slice(0,10)}`;
   const first=ordered[0]?.weedingNumber||ordered[0]?.inventoryNumber||'';
   const last=ordered[ordered.length-1]?.weedingNumber||ordered[ordered.length-1]?.inventoryNumber||'';
-  const entries=ordered.map(item=>`<article class="entry">
+  const entries=ordered.map(item=>`<tr class="report-row"><td><article class="entry">
 <div class="entry-left">
   <div class="entry-heading"><strong>${display(item.weedingNumber)}</strong><span>${display(info.locationName)}</span></div>
   <div class="bibliography">${display(item.title)}${item.author?` / ${display(item.author)}`:''}${item.publisher?` – ${display(item.publisher)}`:''}${item.publicationDate||item.publicationYear?` (${display(item.publicationDate||item.publicationYear)})`:''}${item.isbn?` – ISBN ${display(item.isbn)}`:''}</div>
@@ -188,33 +188,42 @@ export function createWithdrawalPrintHtml(items: ReportItem[], info: ReportMetad
   ${item.poLine?`<div><b>${t('Objednávka','PO line')}:</b> ${display(item.poLine)}</div>`:''}
  </div>
 </div>
-</article>`).join('');
+</article></td></tr>`).join('');
   return `<!doctype html><html lang="${html(info.locale)}"><head><meta charset="utf-8"><title>${html(pageTitle)}</title>
 <style>
 @page{size:A4 ${orientation};margin:12mm 13mm}
 *{box-sizing:border-box}
-body{font:9pt Arial,Helvetica,sans-serif;color:#111;margin:0}
-header{border-bottom:1px solid #555;padding-bottom:3mm;margin-bottom:2mm}
+body{font:8pt Arial,Helvetica,sans-serif;color:#111;margin:0}
+.header-shell{border-bottom:1px solid #555;padding-bottom:3mm;margin-bottom:2.5mm;background:#fff}
 .header-line{display:flex;align-items:flex-start;justify-content:space-between;gap:15px}
-h1{font-size:18pt;margin:0 0 1.5mm;line-height:1.1}
-.subtitle{font-size:9pt}
-.range{text-align:right;font-size:8pt;white-space:nowrap}
-.meta{font-size:8pt;margin:2.5mm 0 4mm;line-height:1.45}
+h1{font-size:17pt;margin:0 0 1.2mm;line-height:1.1}
+.subtitle{font-size:8pt}
+.range{text-align:right;font-size:7pt;white-space:nowrap}
+.meta{font-size:7pt;margin:2mm 0 4mm;line-height:1.4}
 .entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:4mm;border-bottom:1px solid #aaa;padding:3mm 0;break-inside:avoid;page-break-inside:avoid}
 .entry-left,.entry-right{min-width:0}
-.entry-heading{display:flex;gap:4mm;align-items:baseline;justify-content:space-between;font-size:13pt;margin-bottom:1mm;overflow-wrap:anywhere}
-.entry-heading span{font-size:7.3pt;text-align:right;font-weight:600}
-.bibliography{line-height:1.35;overflow-wrap:break-word}
-.item-line{font-size:8pt;margin-top:1.7mm;line-height:1.35;overflow-wrap:break-word}
-.entry-right{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:3mm;align-items:start;font-size:7.8pt;line-height:1.4;overflow-wrap:anywhere}
+.entry-heading{display:flex;gap:4mm;align-items:baseline;justify-content:space-between;font-size:12pt;margin-bottom:1mm;overflow-wrap:anywhere}
+.entry-heading span{font-size:6.8pt;text-align:right;font-weight:600}
+.bibliography{line-height:1.3;overflow-wrap:break-word}
+.item-line{font-size:7pt;margin-top:1.5mm;line-height:1.3;overflow-wrap:break-word}
+.entry-right{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:3mm;align-items:start;font-size:6.9pt;line-height:1.35;overflow-wrap:anywhere}
 .entry-details{min-width:0}
 .entry-right b{font-weight:600}
+.report-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.report-table td,.report-table th{padding:0;text-align:left;font-weight:normal;vertical-align:top}
+.report-table thead,.report-table thead tr,.report-table thead th{break-inside:avoid;page-break-inside:avoid}
 .toolbar{margin-bottom:8mm;text-align:right}
 .toolbar button{padding:8px 20px;border:1px solid #666;background:#f4f4f4;cursor:pointer}
 @media screen{body{max-width:1100px;padding:15px;margin:auto}}
-@media print{.toolbar{display:none}}
+@media print{
+  .toolbar{display:none}
+  .report-table thead{display:table-header-group}
+  .report-table thead th{padding-top:2mm}
+  .page-header{overflow:hidden}
+  .report-row{break-inside:avoid;page-break-inside:avoid}
+}
 </style></head><body><div class="toolbar"><button id="print-button" type="button">${t('Tisk','Print')}</button></div>
-<header><div class="header-line"><div><h1>${t('Úbytkový seznam','Weeding list')}</h1><div class="subtitle">${display(info.libraryName)}</div></div><div class="range">${display(first)}${last&&last!==first?' – '+display(last):''}<br>${ordered.length} ${en ? (ordered.length===1?'item':'items') : (ordered.length===1?'jednotka':ordered.length>=2&&ordered.length<=4?'jednotky':'jednotek')}</div></div></header>
-<div class="meta"><b>${t('Původní sbírka','Original location')}:</b> ${display(info.locationName)} &nbsp; | &nbsp; <b>${t('Důvod odpisu','Weeding reason')}:</b> ${display(info.selectedReason||t('všechny','All reasons'))} &nbsp; | &nbsp; <b>${t('Vygenerováno','Generated')}:</b> ${display(info.createdAt)}</div>
-<main>${entries}</main></body></html>`;
+<table class="report-table"><thead><tr><th><div class="page-header"><div class="header-shell"><div class="header-line"><div><h1>${t('Úbytkový seznam','Weeding list')}</h1><div class="subtitle">${display(info.libraryName)}</div></div><div class="range">${display(first)}${last&&last!==first?' – '+display(last):''}<br>${ordered.length} ${en ? (ordered.length===1?'item':'items') : (ordered.length===1?'jednotka':ordered.length>=2&&ordered.length<=4?'jednotky':'jednotek')}</div></div></div>
+<div class="meta"><b>${t('Původní sbírka','Original location')}:</b> ${display(info.locationName)} &nbsp; | &nbsp; <b>${t('Důvod odpisu','Weeding reason')}:</b> ${display(info.selectedReason||t('všechny','All reasons'))} &nbsp; | &nbsp; <b>${t('Vygenerováno','Generated')}:</b> ${display(info.createdAt)}</div></div>
+</th></tr></thead><tbody>${entries}</tbody></table></body></html>`;
 }

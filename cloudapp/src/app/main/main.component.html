@@ -1,6 +1,6 @@
 <div class="app-shell" *ngIf="configMode; else app">
   <div class="config-topbar"><button type="button" class="back-button" (click)="goMain()">← {{'back'|translate}}</button></div>
-  <h1>{{'configTitle'|translate}}</h1><p class="notice">1.1.1 · {{environment}} · {{instCode}}</p>
+  <h1>{{'configTitle'|translate}}</h1><p class="notice">1.1.2 · {{environment}} · {{instCode}}</p>
   <label>{{'woWeeding'|translate}}<input [(ngModel)]="woWeeding"></label>
   <label>{{'woDone'|translate}}<input [(ngModel)]="woDone"></label>
   <label>{{'allowedReasons'|translate}}<textarea rows="6" [ngModel]="reasonsText" (ngModelChange)="setReasonsText($event)"></textarea></label>
@@ -61,7 +61,7 @@
   <p class="ok" *ngIf="message">{{message}}</p><p class="error" *ngIf="error">{{error}}</p>
 </div>
 <ng-template #app><div class="app-shell">
-  <h1>{{'appTitle'|translate}}</h1><p class="notice">1.1.1 · {{environment}} · {{instCode}}</p><div class="notice" *ngIf="!canWrite">{{'writeDisabled'|translate}} <span *ngIf="environmentError">{{environmentError}}</span></div>
+  <h1>{{'appTitle'|translate}}</h1><p class="notice">1.1.2 · {{environment}} · {{instCode}}</p><div class="notice" *ngIf="!canWrite">{{'writeDisabled'|translate}} <span *ngIf="environmentError">{{environmentError}}</span></div>
   <nav class="workflow-tabs" aria-label="Workflow">
     <button type="button" [class.active]="tab==='weeding'" [attr.aria-current]="tab==='weeding' ? 'page' : null" (click)="changeTab('weeding')" [disabled]="workflowBusy||loading"><span class="tab-number">1.</span><span class="tab-label">{{'tabWeeding'|translate}}</span></button>
     <button type="button" [class.active]="tab==='done'" [attr.aria-current]="tab==='done' ? 'page' : null" (click)="changeTab('done')" [disabled]="workflowBusy||loading"><span class="tab-number">2.</span><span class="tab-label">{{'tabDone'|translate}}</span></button>

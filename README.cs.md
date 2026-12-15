@@ -2,7 +2,7 @@
 
 **Česky** | [English](README.md)
 
-**Verze: 1.1.1.**
+**Verze: 1.1.2.**
 
 Cloud App pro řízené úbytkování fyzických jednotek v Ex Libris Alma. Podporuje více knihoven, samostatné mapování sbírek a úbytkových řad, pevné sety, historii jobů, tisk a CSV.
 
@@ -14,6 +14,12 @@ Cloud App pro řízené úbytkování fyzických jednotek v Ex Libris Alma. Podp
 4. **Historie** – stavy jednotlivých fází, chyby, filtrování podle knihovny, sbírky, důvodu a data odpisu, tisk a CSV.
 
 Aplikace kontroluje členství setu a stav jednotek před zápisem i po něm. **Neopakuje automaticky job**, jehož výsledek není jistý. Úspěch a chyby v monitoru rozlišuje zelený a červený podklad.
+
+## Novinky ve verzi 1.1.2
+
+- Úbytkový seznam: menší písmo přibližně o 1 pt, úplná hlavička na každé tištěné stránce a korekce oříznutého fragmentu záhlaví.
+- Kompaktní rozložení, CSV a workflow beze změny.
+- Konečnou korekci záhlaví je nutné ověřit v tiskovém náhledu.
 
 ## Novinky ve verzi 1.1.1
 
@@ -63,7 +69,7 @@ eca start
 
 Verze 1.1.1 rozšiřuje automatizované simulované regresní testy na 33 scénářů. Testy nenahrazují `eca build` ani ověření v PSB.
 
-[Vydání 1.1.1 a kontrolní postup](RELEASE-1.1.1.md) · [Vydání 1.1.0](RELEASE-1.1.0.md) · [Seznam změn](CHANGELOG.md)
+[Vydání 1.1.2 a kontrolní postup](RELEASE-1.1.2.md) · [Vydání 1.1.1](RELEASE-1.1.1.md) · [Vydání 1.1.0](RELEASE-1.1.0.md) · [Seznam změn](CHANGELOG.md)
 
 Podpora a hlášení chyb: https://github.com/skopeant/odpisy/issues
 

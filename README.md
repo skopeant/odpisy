@@ -2,7 +2,7 @@
 
 [Česky](README.cs.md) | **English**
 
-**Version: 1.1.1.**
+**Version: 1.1.2.**
 
 An Ex Libris Alma Cloud App for controlled physical item withdrawal in three phases. It supports multiple libraries with independent location and sequence configurations, fixed itemized sets, audit metadata, job monitoring, printing and CSV export.
 
@@ -14,6 +14,12 @@ An Ex Libris Alma Cloud App for controlled physical item withdrawal in three pha
 4. **History** – see job phases, errors and completed work, filter by library, original location, reason or weeding date, and generate printable weeding lists and CSV files.
 
 Membership and relevant item data are verified before and after writes. The app **does not automatically repeat** uncertain job submissions. The job monitor uses red/green backgrounds for failed/successful outcomes.
+
+## What's new in 1.1.2
+
+- Weeding list: approximately 1 pt smaller fonts, complete header repeated on each printed page, and a correction for a clipped header fragment.
+- Compact layout, CSV and workflow unchanged.
+- Final header correction requires print-preview verification.
 
 ## What's new in 1.1.1
 
@@ -63,7 +69,7 @@ Version 1.1.1 extends the mocked regression suite to 33 scenarios. The tests do 
 
 ## Publishing and support
 
-See [1.1.1 release and test checklist](RELEASE-1.1.1.md), [1.1.0 release](RELEASE-1.1.0.md) and [changelog](CHANGELOG.md).
+See [1.1.2 release and test checklist](RELEASE-1.1.2.md), [1.1.1 release](RELEASE-1.1.1.md), [1.1.0 release](RELEASE-1.1.0.md) and [changelog](CHANGELOG.md).
 
 Support/issues: https://github.com/skopeant/odpisy/issues
 

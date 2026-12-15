@@ -1,3 +1,9 @@
+## 1.1.2 (2026-12-15) — print maintenance
+
+- Reduce print font sizes by approximately 1 pt and repeat the complete weeding-list header on each page.
+- Correct header fragmentation at page boundaries; final print-preview verification pending.
+- Preserve compact columns, CSV, workflow and dependency selections.
+
 ## 1.1.1 (2026-12-15) — maintenance release
 
 - Compact the printed weeding list into two columns of inventory details, preserving font sizes, margins and data. Localize print labels and additional main-screen labels (CZ/EN).

@@ -494,7 +494,7 @@ export class MainComponent implements OnDestroy {
     finally{this.workflowBusy=false;}
   }
   exportOperationDiagnostics():void{
-    const data={version:'1.1.1',institution:this.instCode,environment:this.environment,operation:this.operation,closed:this.abandonedOperations};
+    const data={version:'1.1.2',institution:this.instCode,environment:this.environment,operation:this.operation,closed:this.abandonedOperations};
     this.downloadText('odpisy-diagnostics.json',JSON.stringify(data,null,2),'application/json;charset=utf-8');
   }
   /** Only a POST with no recorded job instance may be manually closed after independent verification. */
