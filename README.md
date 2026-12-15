@@ -2,7 +2,7 @@
 
 [Česky](README.cs.md) | **English**
 
-**Version: 1.1.0 (pending PSB verification).**
+**Version: 1.1.1.**
 
 An Ex Libris Alma Cloud App for controlled physical item withdrawal in three phases. It supports multiple libraries with independent location and sequence configurations, fixed itemized sets, audit metadata, job monitoring, printing and CSV export.
 
@@ -15,6 +15,16 @@ An Ex Libris Alma Cloud App for controlled physical item withdrawal in three pha
 
 Membership and relevant item data are verified before and after writes. The app **does not automatically repeat** uncertain job submissions. The job monitor uses red/green backgrounds for failed/successful outcomes.
 
+## What's new in 1.1.1
+
+- Compact weeding list: two columns of inventory details, original font sizes and margins, with labels matching the app language. Additional Czech and English main-screen labels.
+- Czech and English fallback labels for new controls, excluded items and job states.
+- The operation monitor no longer mixes completed operations from another selected set; unresolved operations remain visible and clearly labelled.
+- History distinguishes an original unsuccessful attempt from subsequently verified manual recovery.
+- In PSB, manually completed weeding can be verified and adopted after successful WO and before move. Open the original set in History and confirm its name. The app verifies the jobs, current membership and weeding data, then writes only recovery metadata. Original local PID and WO snapshots are compared when available; otherwise verification is limited to the current fixed set and recorded phase counts.
+- Diagnostics capture the error response body exposed by the SDK (up to 16,384 characters, with a truncation flag). Full bodies are retained for the three latest closed attempts; older attempts retain concise diagnostics.
+- No changes to configuration, M18 XML templates, item data or the uncertain-submission safety guard.
+
 ## What's new in 1.1.0
 
 - New weeding batches include only items with neither a weeding number nor a weeding date; other items are excluded from the list, reason counts, print, CSV and new set.
@@ -24,7 +34,7 @@ Membership and relevant item data are verified before and after writes. The app 
 - Sequence names are configured as before, without additional attestation. A failed attempt can be diagnosed, closed or safely retried after correcting the configuration.
 - New UI strings in Czech and English. Existing M18 XML templates are unchanged.
 
-**Pending PSB verification.** Full build and live Alma write tests are still required. See [release and test checklist](RELEASE-1.1.0.md).
+**Version 1.1.0:** the maintainer verified all three phases and recovery from an earlier failed attempt in PSB. Dependency updates reduced audit findings from 76 to 54 and critical findings from 2 to 0. The new 1.1.1 fixes require their own build and PSB verification.
 
 ## Permissions
 
@@ -49,11 +59,11 @@ eca build
 eca start
 ```
 
-An earlier RC3 was successfully built and started by the maintainer. Version 1.1.0 requires its own build and functional verification in PSB.
+Version 1.1.1 extends the mocked regression suite to 33 scenarios. The tests do not replace `eca build` or live PSB verification.
 
 ## Publishing and support
 
-See [1.1.0 release and test checklist](RELEASE-1.1.0.md) and [changelog](CHANGELOG.md).
+See [1.1.1 release and test checklist](RELEASE-1.1.1.md), [1.1.0 release](RELEASE-1.1.0.md) and [changelog](CHANGELOG.md).
 
 Support/issues: https://github.com/skopeant/odpisy/issues
 

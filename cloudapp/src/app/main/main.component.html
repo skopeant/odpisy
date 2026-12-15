@@ -1,13 +1,13 @@
 <div class="app-shell" *ngIf="configMode; else app">
   <div class="config-topbar"><button type="button" class="back-button" (click)="goMain()">← {{'back'|translate}}</button></div>
-  <h1>{{'configTitle'|translate}}</h1><p class="notice">1.1.0 · {{environment}} · {{instCode}}</p>
+  <h1>{{'configTitle'|translate}}</h1><p class="notice">1.1.1 · {{environment}} · {{instCode}}</p>
   <label>{{'woWeeding'|translate}}<input [(ngModel)]="woWeeding"></label>
   <label>{{'woDone'|translate}}<input [(ngModel)]="woDone"></label>
   <label>{{'allowedReasons'|translate}}<textarea rows="6" [ngModel]="reasonsText" (ngModelChange)="setReasonsText($event)"></textarea></label>
   <fieldset class="mapping-box">
-    <legend>Volitelné akviziční údaje úbytkového seznamu</legend>
-    <label><input type="checkbox" [(ngModel)]="includeAcquisitionMethod"> Načítat způsob nabytí z objednávkových řádků (další Alma API volání)</label>
-    <p>Ve výchozím stavu vypnuto. Při vypnutí se nezjišťují PO Line a nevznikají dodatečné požadavky na akviziční API. Základní údaje o jednotkách se načítají vždy. Retrokatalogizace se nadále rozpoznává z údajů jednotky.</p>
+    <legend>{{uiText('uiOptionalAcquisitionDataForTheWeeding')}}</legend>
+    <label><input type="checkbox" [(ngModel)]="includeAcquisitionMethod"> {{uiText('uiLoadAcquisitionMethodFromPoLines')}}</label>
+    <p>{{uiText('uiDisabledByDefaultWhenDisabledNo')}}</p>
   </fieldset>
 
   <fieldset class="mapping-box">
@@ -27,17 +27,17 @@
           <option *ngFor="let x of configLocations" [value]="x.value">{{x.desc}} ({{x.value}})</option>
         </select>
       </label>
-      <label>{{'sequenceName'|translate}}<input [(ngModel)]="configSequence" placeholder="Úbytkové číslo DKD"></label>
-      <label>Změna WO – interní ID cílového oddělení (volitelné)<input [(ngModel)]="configWoDepartmentId" placeholder="interní ID oddělení z ověřené konfigurace jobu"></label>
-      <div><button type="button" (click)="loadWorkOrderDepartments()" [disabled]="departmentsLoading">Načíst oddělení z Almy</button>
+      <label>{{'sequenceName'|translate}}<input [(ngModel)]="configSequence" [placeholder]="uiText('uiDkdWeedingNumber')"></label>
+      <label>{{uiText('uiChangeWoInternalTargetDepartmentId')}}<input [(ngModel)]="configWoDepartmentId" [placeholder]="uiText('uiInternalDepartmentIdFromVerifiedJob')"></label>
+      <div><button type="button" (click)="loadWorkOrderDepartments()" [disabled]="departmentsLoading">{{uiText('uiLoadDepartmentsFromAlma')}}</button>
         <select *ngIf="departmentChoices.length" [(ngModel)]="configWoDepartmentId">
-          <option value="">— vyberte oddělení / ruční ID —</option>
+          <option value="">{{uiText('uiSelectDepartmentManualId')}}</option>
           <option *ngFor="let dep of departmentChoices" [value]="dep.id">{{dep.name}} ({{dep.code}}) · {{dep.id}}</option>
-        </select><small>API nemusí vrátit interní ID. V tom případě zůstává ruční zadání podle ověřeného XML jobu.</small></div>
+        </select><small>{{uiText('uiTheApiMayNotReturnAn')}}</small></div>
     </div>
     <button type="button" (click)="addWithdrawalMapping()" [disabled]="!configLibrary">{{'addMapping'|translate}}</button>
     <div class="table-wrap" *ngIf="mappingEntries.length">
-      <table><thead><tr><th>{{'library'|translate}}</th><th>{{'withdrawalTarget'|translate}}</th><th>{{'sequenceName'|translate}}</th><th>Cílové oddělení</th><th></th></tr></thead>
+      <table><thead><tr><th>{{'library'|translate}}</th><th>{{'withdrawalTarget'|translate}}</th><th>{{'sequenceName'|translate}}</th><th>{{uiText('uiTargetDepartment')}}</th><th></th></tr></thead>
       <tbody><tr *ngFor="let x of mappingEntries">
         <td>{{x.libraryDesc}} ({{x.libraryCode}})</td><td>{{x.locationCode||'—'}}</td>
         <td>{{x.sequenceName||'—'}}</td><td>{{x.woDepartmentId||'—'}}</td>
@@ -61,24 +61,24 @@
   <p class="ok" *ngIf="message">{{message}}</p><p class="error" *ngIf="error">{{error}}</p>
 </div>
 <ng-template #app><div class="app-shell">
-  <h1>{{'appTitle'|translate}}</h1><p class="notice">1.1.0 · {{environment}} · {{instCode}}</p><div class="notice" *ngIf="!canWrite">{{'writeDisabled'|translate}} <span *ngIf="environmentError">{{environmentError}}</span></div>
+  <h1>{{'appTitle'|translate}}</h1><p class="notice">1.1.1 · {{environment}} · {{instCode}}</p><div class="notice" *ngIf="!canWrite">{{'writeDisabled'|translate}} <span *ngIf="environmentError">{{environmentError}}</span></div>
   <nav class="workflow-tabs" aria-label="Workflow">
-    <button type="button" [class.active]="tab==='weeding'" [attr.aria-current]="tab==='weeding' ? 'page' : null" (click)="tab='weeding'" [disabled]="workflowBusy||loading"><span class="tab-number">1.</span><span class="tab-label">{{'tabWeeding'|translate}}</span></button>
-    <button type="button" [class.active]="tab==='done'" [attr.aria-current]="tab==='done' ? 'page' : null" (click)="tab='done'" [disabled]="workflowBusy||loading"><span class="tab-number">2.</span><span class="tab-label">{{'tabDone'|translate}}</span></button>
-    <button type="button" [class.active]="tab==='move'" [attr.aria-current]="tab==='move' ? 'page' : null" (click)="tab='move'" [disabled]="workflowBusy||loading"><span class="tab-number">3.</span><span class="tab-label">{{'tabMove'|translate}}</span></button>
-    <button type="button" [class.active]="tab==='history'" [attr.aria-current]="tab==='history' ? 'page' : null" (click)="tab='history'" [disabled]="workflowBusy||loading"><span class="tab-number">4.</span><span class="tab-label">{{'tabHistory'|translate}}</span></button>
+    <button type="button" [class.active]="tab==='weeding'" [attr.aria-current]="tab==='weeding' ? 'page' : null" (click)="changeTab('weeding')" [disabled]="workflowBusy||loading"><span class="tab-number">1.</span><span class="tab-label">{{'tabWeeding'|translate}}</span></button>
+    <button type="button" [class.active]="tab==='done'" [attr.aria-current]="tab==='done' ? 'page' : null" (click)="changeTab('done')" [disabled]="workflowBusy||loading"><span class="tab-number">2.</span><span class="tab-label">{{'tabDone'|translate}}</span></button>
+    <button type="button" [class.active]="tab==='move'" [attr.aria-current]="tab==='move' ? 'page' : null" (click)="changeTab('move')" [disabled]="workflowBusy||loading"><span class="tab-number">3.</span><span class="tab-label">{{'tabMove'|translate}}</span></button>
+    <button type="button" [class.active]="tab==='history'" [attr.aria-current]="tab==='history' ? 'page' : null" (click)="changeTab('history')" [disabled]="workflowBusy||loading"><span class="tab-number">4.</span><span class="tab-label">{{'tabHistory'|translate}}</span></button>
   </nav>
   <section *ngIf="tab==='weeding'">
     <div class="workflow-panel">
     <p>{{'intro'|translate}}</p>
     <div class="grid"><label>{{'library'|translate}}<select [title]="selectedLibraryLabel(library)" [(ngModel)]="library" (change)="onLibrary()" [disabled]="loading||workflowBusy"><option value="">— {{'selectLibrary'|translate}} —</option><option *ngFor="let x of libraries" [value]="x.value">{{x.desc}} ({{x.value}})</option></select></label>
     <label>{{'location'|translate}}<select [title]="selectedLocationLabel(location,locations)" [(ngModel)]="location" (change)="onLocationChange()" [disabled]="loading||workflowBusy"><option value="">— {{'selectLocation'|translate}} —</option><option *ngFor="let x of locations" [value]="x.value">{{x.desc}} ({{x.value}})</option></select></label></div>
-    <p class="notice">Načtení automaticky vytvoří a po převzetí jednotek odstraní pomocný logický set Almy. Odpisové sety budou pevné (ITEMIZED).</p>
+    <p class="notice">{{uiText('uiLoadingAutomaticallyCreatesATemporaryLogical')}}</p>
     <button (click)="load()" [disabled]="loading||workflowBusy||!location">{{loading?('loading'|translate):('load'|translate)}}</button>
     <p class="error" *ngIf="error">{{error}}</p><p *ngIf="message">{{message}}</p>
     </div>
-    <p class="notice" *ngIf="loaded && skippedWeeded">{{'excludedWeeded'|translate}}: {{skippedWeeded}}</p>
-    <p class="notice" *ngIf="loaded && skippedPartial">{{'excludedPartial'|translate}}: {{skippedPartial}}</p>
+    <p class="notice" *ngIf="loaded && skippedWeeded">{{uiText('excludedWeeded')}}: {{skippedWeeded}}</p>
+    <p class="notice" *ngIf="loaded && skippedPartial">{{uiText('excludedPartial')}}: {{skippedPartial}}</p>
     <div *ngIf="loaded && items.length">
       <div class="stats" aria-live="polite">
         <div class="stat"><strong>{{items.length}}</strong><span>{{'totalItems'|translate}}</span></div>
@@ -87,14 +87,14 @@
       </div>
       <div class="blocked" *ngIf="invalidCount">{{'blocked'|translate}} <strong>{{invalidCount}}</strong></div>
       <div class="blocked" *ngIf="invalidReasonItems.length" role="alert">
-        <strong>STOP – neplatný důvod odpisu ({{invalidReasonItems.length}} jednotek).</strong>
-        Žádné úbytkování nelze spustit. Opravte Statistickou poznámku 2 přímo u dotčených jednotek v Almě a potom znovu klikněte na „Načíst“.
-        <p><strong>Povolené důvody:</strong> {{allowedReasons.join(' | ')}}</p>
-        <p *ngFor="let r of invalidReasonSummary"><strong>Chybná hodnota:</strong> {{r.reason}} ({{r.count}}×)</p>
+        <strong>{{uiText('uiStopInvalidWeedingReason')}} ({{invalidReasonItems.length}} {{uiText('uiItems')}}).</strong>
+        {{uiText('uiWeedingCannotStartCorrectStatisticsNote')}}
+        <p><strong>{{uiText('uiAllowedReasons')}}</strong> {{allowedReasons.join(' | ')}}</p>
+        <p *ngFor="let r of invalidReasonSummary"><strong>{{uiText('uiInvalidValue')}}</strong> {{r.reason}} ({{r.count}}×)</p>
         <div *ngFor="let x of invalidReasonItems">
-          <strong>{{x.inventoryNumber||'bez přírůstkového čísla'}}</strong>
-          – barcode {{x.barcode||'—'}}, item PID {{x.itemPid}},
-          důvod: {{x.reason||'(prázdný)'}}
+          <strong>{{x.inventoryNumber||uiText('uiNoInventoryNumber')}}</strong>
+          – {{uiText('barcode')}} {{x.barcode||'—'}}, item PID {{x.itemPid}},
+          {{uiText('uiReason')}} {{x.reason||uiText('uiEmpty')}}
         </div>
       </div>
       <div class="ok" *ngIf="!invalidCount">{{'ready'|translate}}</div>
@@ -136,7 +136,7 @@
       <p>{{'weedingSafety'|translate}}</p>
       <label>{{'weedingDate'|translate}} <input type="date" [(ngModel)]="operationDate" [disabled]="workflowBusy"></label>
       <p>{{'selectedSequence'|translate}}: <strong>{{chosenConfig?.sequenceName||'—'}}</strong></p>
-      <p>Odpis vybraného důvodu: <strong>{{reportItems.length}} jednotek</strong>. Před zápisem se znovu ověří aktuální členství a platnost všech důvodů.</p>
+      <p>{{uiText('uiWeedingForSelectedReason')}} <strong>{{reportItems.length}} {{uiText('uiItems')}}</strong>. {{uiText('uiCurrentMembershipAndValidityOfAll')}}</p>
       <button type="button" (click)="beginWeeding()" [disabled]="!readyToWeed">{{'startWeeding'|translate}}</button>
     </fieldset>
   </section>
@@ -145,12 +145,12 @@
     <p>{{(tab==='done'?'doneIntro':'moveIntro')|translate}}</p>
     <div class="grid">
       <label>{{'library'|translate}}
-        <select [title]="selectedLibraryLabel(flowLibrary)" [(ngModel)]="flowLibrary" (change)="onFlowLibrary()" [disabled]="workflowBusy">
+        <select [title]="selectedLibraryLabel(flowLibrary)" [(ngModel)]="flowLibrary" (change)="onFlowLibrary()" [disabled]="workflowBusy||historyLoading">
           <option value="">— {{'selectLibrary'|translate}} —</option><option *ngFor="let x of libraries" [value]="x.value">{{x.desc}} ({{x.value}})</option>
         </select>
       </label>
       <label>{{'location'|translate}}
-        <select [title]="selectedLocationLabel(flowLocation,flowLocations)" [(ngModel)]="flowLocation" (change)="onFlowLocationChange()" [disabled]="workflowBusy">
+        <select [title]="selectedLocationLabel(flowLocation,flowLocations)" [(ngModel)]="flowLocation" (change)="onFlowLocationChange()" [disabled]="workflowBusy||historyLoading">
           <option value="">— {{'selectLocation'|translate}} —</option><option *ngFor="let x of flowLocations" [value]="x.value">{{x.desc}} ({{x.value}})</option>
         </select>
       </label>
@@ -158,18 +158,18 @@
     <p *ngIf="tab==='done' && flowLibrary && flowLocation && chosenFlowConfig?.woDepartmentId" class="notice">{{'doneDepartmentConfigured'|translate}}: <strong>{{chosenFlowConfig?.woDepartmentId}}</strong>. {{'doneRequestsNotice'|translate}}</p>
     <p *ngIf="tab==='done' && flowLibrary && flowLocation && !chosenFlowConfig?.woDepartmentId" class="error">{{'doneDepartmentMissing'|translate}}</p>
     <p *ngIf="tab==='move'">{{'withdrawalTarget'|translate}}: <strong>{{chosenFlowConfig?.locationCode||'—'}}</strong></p>
-    <label>Zdrojový odpisový set pro krok 2 / 3
-      <select [(ngModel)]="workflowSourceSetId" (change)="selectWorkflowSourceSet()" [disabled]="workflowBusy">
-        <option value="">— nejprve načtěte historii setů —</option>
+    <label>{{uiText('uiSourceWeedingSetForStep2')}}
+      <select [(ngModel)]="workflowSourceSetId" (change)="selectWorkflowSourceSet()" [disabled]="workflowBusy||historyLoading">
+        <option value="">{{uiText('uiLoadSetHistoryFirst')}}</option>
         <option *ngFor="let x of workflowSetsForLocation" [value]="x.id">{{x.name}} ({{x.id}})</option>
       </select></label>
-    <p *ngIf="workflowSourceSetName">Použije se PŮVODNÍ set {{workflowSourceSetName}}; důvod {{workflowSourceReason||'v popisu setu'}}. Členství se znovu ověří.</p>
-    <div *ngIf="workflowSourceSetName" class="phase-overview"><strong>Historie původního setu (Alma)</strong><p *ngFor="let phase of workflowPhaseSummary">{{phase}}</p></div>
-    <button (click)="loadHistory()" [disabled]="historyLoading||workflowBusy">{{historyLoading?'Načítám sety…':'Načíst dostupné odpisové sety'}}</button>
-    <p *ngIf="flowLibrary && flowLocation" class="notice">Odpovídající odpisové sety: {{workflowSetsForLocation.length}} ({{flowLibrary}} / {{flowLocation}}).</p>
-    <button type="button" *ngIf="canUseLastWeedingSet && !workflowSourceSetId" (click)="useLastWeedingSet()" [disabled]="workflowBusy||historyLoading">Použít set posledního dokončeného odpisu</button>
+    <p *ngIf="workflowSourceSetName">{{uiText('uiTheOriginalSetWillBeUsed')}} {{workflowSourceSetName}}{{uiText('uiReasonSuffix')}} {{workflowSourceReason||uiText('uiInSetDescription')}}. {{uiText('uiMembershipWillBeCheckedAgain')}}</p>
+    <div *ngIf="workflowSourceSetName" class="phase-overview"><strong>{{uiText('uiOriginalSetHistoryAlma')}}</strong><p *ngFor="let phase of workflowPhaseSummary">{{phase}}</p></div>
+    <button (click)="loadHistory()" [disabled]="historyLoading||workflowBusy">{{historyLoading?uiText('uiLoadingSets'):uiText('uiLoadAvailableWeedingSets')}}</button>
+    <p *ngIf="flowLibrary && flowLocation" class="notice">{{uiText('uiMatchingWeedingSets')}} {{workflowSetsForLocation.length}} ({{flowLibrary}} / {{flowLocation}}).</p>
+    <button type="button" *ngIf="canUseLastWeedingSet && !workflowSourceSetId" (click)="useLastWeedingSet()" [disabled]="workflowBusy||historyLoading">{{uiText('uiUseTheLastCompletedWeedingSet')}}</button>
     <p *ngIf="canUseLastWeedingSet && !workflowSourceSetId" class="notice">{{lastWeedingSetName}}</p>
-    <button (click)="loadWorkflowItems()" [disabled]="workflowBusy||!flowLibrary||!flowLocation||!workflowSourceSetId">{{'load'|translate}}</button>
+    <button (click)="loadWorkflowItems()" [disabled]="workflowBusy||historyLoading||!flowLibrary||!flowLocation||!workflowSourceSetId||!workflowSourceSetName">{{'load'|translate}}</button>
     <p *ngIf="flowLoaded">{{'totalItems'|translate}}: {{flowItems.length}} · {{'skippedItems'|translate}}: {{flowSkipped}}</p>
     <div class="item-list" *ngIf="flowLoaded">
       <div class="item-row" *ngFor="let x of flowItems.slice(0,50)" [class.bad]="!x.valid">
@@ -178,101 +178,106 @@
       </div><p *ngIf="flowItems.length>50">{{'firstFifty'|translate}}</p>
     </div>
     <div *ngIf="flowLoaded && flowItems.length" class="workflow-action">
-      <p>Rozsah operace: <strong>{{flowItems.length}} jednotek</strong>. Před zápisem se ověří stav každé jednotky.</p>
-      <button *ngIf="tab==='done'" (click)="beginWoM18()" [disabled]="!readyToWoJob">Spustit odepsání</button>
+      <p>{{uiText('uiOperationScope')}} <strong>{{flowItems.length}} {{uiText('uiItems')}}</strong>. {{uiText('uiEachItemIsVerifiedBeforeWriting')}}</p>
+      <button *ngIf="tab==='done'" (click)="beginWoM18()" [disabled]="!readyToWoJob">{{uiText('uiMarkAsWithdrawn')}}</button>
       <button *ngIf="tab==='move'" (click)="beginMove()" [disabled]="!readyToMove">{{'startMove'|translate}}</button>
     </div>
   </section>
-  <fieldset class="workflow-panel" [ngClass]="operationPanelClass" *ngIf="operation">
+  <fieldset class="workflow-panel" [ngClass]="operationPanelClass" *ngIf="operation && showOperationPanel">
     <legend>{{'jobMonitor'|translate}}</legend>
-    <p>{{('phase_'+operation.kind)|translate}} · {{operation.setName}} · {{('stage_'+operation.stage)|translate}}</p>
+    <p class="notice" *ngIf="operationOtherSet">{{uiText('lastOperationOtherSet')}}</p>
+    <p>{{operationPhaseLabel(operation.kind)}} · {{operation.setName}} · {{uiText('stage_'+operation.stage)}}</p>
     <p>{{'instanceId'|translate}}: <strong>{{operation.instanceId||'—'}}</strong></p>
     <p class="ok" *ngIf="phaseSaveMessage">{{phaseSaveMessage}}</p>
     <p class="error" *ngIf="phaseSaveError">{{phaseSaveError}}</p>
-    <button type="button" *ngIf="phaseSaveError" (click)="recordCurrentJobInSet()" [disabled]="workflowBusy||environment!=='sandbox'||!canWrite||!(operation.stage==='complete'||operation.stage==='failed')">Opakovat pouze uložení historie (bez opakování jobu)</button>
-    <button *ngIf="operation.kind==='wo'" type="button" (click)="exportWoResultsCsv()">Exportovat kontrolu WO do CSV</button>
-    <button *ngIf="operation.kind==='move' && operation.stage==='complete'" type="button" (click)="exportMoveResultsCsv()">Exportovat závěrečnou kontrolu přesunu do CSV</button>
-    <p *ngIf="operation.kind==='move' && operation.stage==='complete'">Závěrečná kontrola: {{operation.resultByPid ? (operation.resultByPid|keyvalue).length : 0}} / {{operation.memberIds.length}} jednotek. Ověřena cílová lokace, WO a zachování čísla i data.</p>
-    <p *ngIf="operation.kind==='wo'">Kontrola: {{operation.resultByPid ? (operation.resultByPid|keyvalue).length : 0}} z {{operation.memberIds.length}} jednotek. U chyb ověřte požadavky v Almě; automatické mazání ani opakování jobu se neprovádí.</p>
-    <button type="button" *ngIf="operation.stage==='new'||operation.stage==='set_created'" (click)="resumeSetPreparation()" [disabled]="workflowBusy">Obnovit přípravu setu (bez spuštění jobu)</button>
-    <p *ngIf="operation.stage==='members_added'" class="notice">Set je kompletní, ale job není spuštěn. Automatické opakování zápisu je blokováno; zkontrolujte pokračování v Almě.</p>
-    <button type="button" *ngIf="operation.instanceId && operation.stage!=='complete' && operation.stage!=='failed' && !jobPollingEnabled" (click)="startJobPolling()">{{'pollOn'|translate}}</button>
-    <button type="button" *ngIf="jobPollingEnabled" (click)="stopJobPolling()">{{'pollOff'|translate}}</button>
+    <button type="button" *ngIf="phaseSaveError" (click)="recordCurrentJobInSet()" [disabled]="workflowBusy||environment!=='sandbox'||!canWrite||!(operation.stage==='complete'||operation.stage==='failed')">{{uiText('uiRetrySavingHistoryOnlyDoNot')}}</button>
+    <button *ngIf="operation.kind==='wo'" type="button" (click)="exportWoResultsCsv()">{{uiText('uiExportWoVerificationToCsv')}}</button>
+    <button *ngIf="operation.kind==='move' && operation.stage==='complete'" type="button" (click)="exportMoveResultsCsv()">{{uiText('uiExportFinalMoveVerificationToCsv')}}</button>
+    <p *ngIf="operation.kind==='move' && operation.stage==='complete'">{{uiText('uiFinalVerification')}} {{operation.resultByPid ? (operation.resultByPid|keyvalue).length : 0}} / {{operation.memberIds.length}} {{uiText('uiItems')}}. {{uiText('uiTargetLocationWoAndUnchangedNumber')}}</p>
+    <p *ngIf="operation.kind==='wo'">{{uiText('uiVerification')}} {{operation.resultByPid ? (operation.resultByPid|keyvalue).length : 0}} {{uiText('uiOf')}} {{operation.memberIds.length}} {{uiText('uiItems')}}. {{uiText('uiForErrorsCheckRequestsInAlma')}}</p>
+    <button type="button" *ngIf="operation.stage==='new'||operation.stage==='set_created'" (click)="resumeSetPreparation()" [disabled]="workflowBusy">{{uiText('uiResumeSetPreparationWithoutStartingA')}}</button>
+    <p *ngIf="operation.stage==='members_added'" class="notice">{{uiText('uiTheSetIsCompleteButThe')}}</p>
+    <button type="button" *ngIf="operation.instanceId && operation.stage!=='complete' && operation.stage!=='failed' && !jobPollingEnabled" (click)="startJobPolling()">{{uiText('pollOn')}}</button>
+    <button type="button" *ngIf="jobPollingEnabled" (click)="stopJobPolling()">{{uiText('pollOff')}}</button>
     <p *ngIf="jobPollingMessage">{{jobPollingMessage}}</p>
     <button (click)="checkOperation()" [disabled]="workflowBusy||!operation.instanceId">{{'checkJob'|translate}}</button>
     <div *ngIf="canCloseUncertainOperation" class="recovery-box">
-      <p><strong>Nejistý výsledek spuštění jobu.</strong> Instance ID není známé. Před pokračováním ověřte v Alma Monitor Jobs, že job pro níže uvedenou sadu skutečně nevznikl ani neběží. Pokud to nelze spolehlivě ověřit, pokus neukončujte.</p>
+      <p><strong>{{uiText('uiUncertainJobSubmissionOutcome')}}</strong> {{uiText('uiTheInstanceIdIsUnknownBefore')}}</p>
       <p><strong>Set:</strong> {{operation.setName}}<br><strong>Set ID:</strong> {{operation.setId||'—'}}</p>
-      <label>Po ověření v Monitor Jobs opište celý název setu jako potvrzení:
-        <input type="text" [(ngModel)]="recoveryConfirmation" [disabled]="workflowBusy" autocomplete="off" placeholder="Přesný název setu">
+      <label>{{uiText('uiAfterCheckingMonitorJobsEnterThe')}}
+        <input type="text" [(ngModel)]="recoveryConfirmation" [disabled]="workflowBusy" autocomplete="off" [placeholder]="uiText('uiExactSetName')">
       </label>
-      <button type="button" (click)="closeUncertainOperation()" [disabled]="workflowBusy||recoveryConfirmation.trim()!==operation.setName">Ukončit neúspěšný pokus (bez opakování jobu)</button>
-      <p class="notice">Tento krok pouze uvolní uložený stav aplikace a zachová diagnostický záznam. Neodstraní set, nezmění jednotky ani nespustí žádný job.</p>
+      <button type="button" (click)="closeUncertainOperation()" [disabled]="workflowBusy||recoveryConfirmation.trim()!==operation.setName">{{uiText('uiCloseUnsuccessfulAttemptWithoutRepeatingThe')}}</button>
+      <p class="notice">{{uiText('uiThisOnlyReleasesTheStoredApp')}}</p>
     </div>
 
     <div *ngIf="canCloseFailedOperation" class="recovery-box">
-      <p>{{'closeFailedHelp'|translate}}</p>
-      <label>{{'confirmText'|translate}}: {{operation.setName}}<input [(ngModel)]="recoveryConfirmation" autocomplete="off" [disabled]="workflowBusy"></label>
-      <label *ngIf="canDeleteFailedSet"><input type="checkbox" [(ngModel)]="deleteFailedSet"> {{'deleteFailedSet'|translate}}</label>
-      <label *ngIf="deleteFailedSet||canRetryFailedWeeding"><input type="checkbox" [(ngModel)]="deleteSetJobsChecked"> {{'deleteCheckJobs'|translate}}</label>
-      <button type="button" (click)="closeFailedOperation()" [disabled]="workflowBusy||recoveryConfirmation.trim()!==operation.setName||(deleteFailedSet&&!deleteSetJobsChecked)">{{'closeFailed'|translate}}</button>
-      <button type="button" *ngIf="operation.kind==='weeding' && operation.stage==='failed' && operation.setId" (click)="adoptManualWeeding()" [disabled]="workflowBusy||!canWrite||recoveryConfirmation.trim()!==operation.setName">{{'adoptManual'|translate}}</button>
+      <p>{{uiText('closeFailedHelp')}}</p>
+      <label>{{uiText('confirmText')}}: {{operation.setName}}<input [(ngModel)]="recoveryConfirmation" autocomplete="off" [disabled]="workflowBusy"></label>
+      <label *ngIf="canDeleteFailedSet"><input type="checkbox" [(ngModel)]="deleteFailedSet"> {{uiText('deleteFailedSet')}}</label>
+      <label *ngIf="deleteFailedSet||canRetryFailedWeeding"><input type="checkbox" [(ngModel)]="deleteSetJobsChecked"> {{uiText('deleteCheckJobs')}}</label>
+      <button type="button" (click)="closeFailedOperation()" [disabled]="workflowBusy||recoveryConfirmation.trim()!==operation.setName||(deleteFailedSet&&!deleteSetJobsChecked)">{{uiText('closeFailed')}}</button>
+      <button type="button" *ngIf="operation.kind==='weeding' && operation.stage==='failed' && operation.setId" (click)="adoptManualWeeding()" [disabled]="workflowBusy||!canWrite||recoveryConfirmation.trim()!==operation.setName">{{uiText('adoptManual')}}</button>
       <div *ngIf="canRetryFailedWeeding">
         <p>{{'selectedSequence'|translate}}: {{retrySequenceName}}</p>
-        <button type="button" (click)="retryFailedWeeding()" [disabled]="!deleteSetJobsChecked||recoveryConfirmation.trim()!==operation.setName||deleteFailedSet">{{'retrySameSet'|translate}}</button>
+        <button type="button" (click)="retryFailedWeeding()" [disabled]="!deleteSetJobsChecked||recoveryConfirmation.trim()!==operation.setName||deleteFailedSet">{{uiText('retrySameSet')}}</button>
       </div>
     </div>
     <p *ngIf="operation.error" class="error">{{operation.error}}</p>
     <p *ngIf="operation.jobStatus">Alma: {{operation.jobStatus}}</p><p *ngIf="operation.apiError">{{operation.apiError}}</p>
     <p *ngFor="let event of operation.jobEvents">{{event}}</p>
-    <button type="button" (click)="exportOperationDiagnostics()">{{'diagnosticDownload'|translate}}</button>
+    <button type="button" (click)="exportOperationDiagnostics()">{{uiText('diagnosticDownload')}}</button>
   </fieldset>
   <fieldset class="workflow-panel" *ngIf="tab==='history'">
     <legend>{{'history'|translate}}</legend>
     <div *ngIf="abandonedOperations.length">
-      <h3>{{'closedHistory'|translate}}</h3>
-      <details *ngFor="let entry of abandonedOperations; let i=index"><summary>{{entry.operation.setName}} · {{entry.closedAt}}</summary><p>{{entry.operation.instanceId}} · {{entry.reason}}</p><p>{{entry.operation.error}}</p><button *ngIf="canRestoreClosedAttempt(i)" type="button" (click)="restoreClosedAttempt(i)">{{'restoreAttempt'|translate}}</button></details>
-      <button type="button" (click)="exportOperationDiagnostics()">{{'diagnosticDownload'|translate}}</button>
+      <h3>{{uiText('closedHistory')}}</h3>
+      <details *ngFor="let entry of abandonedOperations; let i=index"><summary>{{entry.operation.setName}} · {{entry.closedAt}}</summary><p>{{entry.operation.instanceId}} · {{entry.reason}}</p><p>{{entry.operation.error}}</p><button *ngIf="canRestoreClosedAttempt(i)" type="button" (click)="restoreClosedAttempt(i)">{{uiText('restoreAttempt')}}</button></details>
+      <button type="button" (click)="exportOperationDiagnostics()">{{uiText('diagnosticDownload')}}</button>
     </div>
     <div class="grid">
-      <label>Knihovna <select [(ngModel)]="historyFilterLibrary"><option value="">Všechny knihovny</option><option *ngFor="let x of libraries" [value]="x.value">{{x.desc}} ({{x.value}})</option></select></label>
-      <label>Sbírka / lokace <input [(ngModel)]="historyFilterLocation" placeholder="např. 55130"></label>
-      <label>Datum odpisu od <input type="date" [(ngModel)]="historyFilterFrom"></label>
-      <label>Datum odpisu do <input type="date" [(ngModel)]="historyFilterTo"></label>
-      <label>Důvod nebo název <input [(ngModel)]="historyFilterText" placeholder="např. zchátralost"></label>
+      <label>Knihovna <select [(ngModel)]="historyFilterLibrary"><option value="">{{uiText('uiAllLibraries')}}</option><option *ngFor="let x of libraries" [value]="x.value">{{x.desc}} ({{x.value}})</option></select></label>
+      <label>{{uiText('location')}} <input [(ngModel)]="historyFilterLocation" [placeholder]="uiText('uiEG55130')"></label>
+      <label>{{uiText('uiWeedingDateFrom')}} <input type="date" [(ngModel)]="historyFilterFrom"></label>
+      <label>{{uiText('uiWeedingDateTo')}} <input type="date" [(ngModel)]="historyFilterTo"></label>
+      <label>{{uiText('uiReasonOrName')}} <input [(ngModel)]="historyFilterText" [placeholder]="uiText('uiEGWornOut')"></label>
     </div>
-    <p class="notice">Pro filtrování se použije datum odpisu z metadat setu. Pokud chybí, použije se náhradně datum vytvoření setu uložené v jeho názvu. Náhradní datum nemusí odpovídat skutečnému datu odpisu. Detaily jednotek se kvůli filtrování nenačítají. Po změně data klikněte na Načíst historii.</p>
+    <p class="notice">{{uiText('uiFilteringUsesTheWeedingDateFrom')}}</p>
     <button (click)="loadHistory()" [disabled]="historyLoading||workflowBusy">{{'loadHistory'|translate}}</button>
-    <select [(ngModel)]="selectedHistoricalSet" (ngModelChange)="onHistoricalSetChange()" *ngIf="filteredHistoricalSets.length" [disabled]="historyLoading">
+    <select [(ngModel)]="selectedHistoricalSet" (ngModelChange)="onHistoricalSetChange()" *ngIf="filteredHistoricalSets.length" [disabled]="historyLoading||workflowBusy">
       <option value="">— {{'historySelect'|translate}} —</option>
       <option *ngFor="let x of filteredHistoricalSets" [value]="x.id">{{x.name}} {{historyDateLabel(x.id)}}</option>
     </select>
     <p *ngIf="historyLoading && flowProgress">{{flowProgress}}</p>
-    <p *ngIf="(historyFilterFrom||historyFilterTo) && !historyDateScanned" class="notice">Po zadání data klikněte na Načíst historii. Bez načteného data z metadat nebo názvu setu se set do výsledků nezahrne.</p>
-    <p>Nalezeno {{filteredHistoricalSets.length}} / {{historicalSets.length}} setů.</p>
-    <p *ngIf="selectedHistoricalSet && historyDateLabel(selectedHistoricalSet)">Použité datum pro historii: {{historyDateLabel(selectedHistoricalSet)}}</p>
-    <button (click)="inspectSet()" [disabled]="!selectedHistoricalSet||historyLoading||workflowBusy">Detail setu a metadata</button>
+    <p *ngIf="(historyFilterFrom||historyFilterTo) && !historyDateScanned" class="notice">{{uiText('uiAfterEnteringADateClickLoad')}}</p>
+    <p>{{uiText('uiFound')}} {{filteredHistoricalSets.length}} / {{historicalSets.length}} {{uiText('uiSets')}}</p>
+    <p *ngIf="selectedHistoricalSet && historyDateLabel(selectedHistoricalSet)">{{uiText('uiDateUsedForHistory')}} {{historyDateLabel(selectedHistoricalSet)}}</p>
+    <button (click)="inspectSet()" [disabled]="!selectedHistoricalSet||historyLoading||workflowBusy">{{uiText('uiSetDetailsAndMetadata')}}</button>
     <div *ngIf="setDetail && setDetail.id===selectedHistoricalSet">
-      <p><strong>Set ID:</strong> {{setDetail.id}} · <strong>Členové:</strong> {{setDetail.number_of_members?.value||setDetail.number_of_members||'ověřují se při jobu'}}</p>
+      <p><strong>Set ID:</strong> {{setDetail.id}} · <strong>{{uiText('uiMembers')}}</strong> {{setDetail.number_of_members?.value||setDetail.number_of_members||uiText('uiVerifiedDuringJob')}}</p>
       <p *ngFor="let phase of setPhaseSummary">{{phase}}</p>
-      <button *ngIf="canOpenHistoricalFailure" type="button" (click)="openHistoricalFailure()">{{'restoreAttempt'|translate}}</button>
-      <label>Popis <textarea [(ngModel)]="metadataDescription" rows="2"></textarea></label>
-      <label>Poznámka <textarea [(ngModel)]="metadataNote" rows="5"></textarea></label>
-      <button type="button" (click)="saveSetMetadata()" [disabled]="workflowBusy||!canWrite||environment!=='sandbox'">TEST: uložit metadata setu v PSB</button>
-      <small>Samostatný test PUT metadata; zachovává ostatní vrácená pole a ověřuje členství před/po. V produkci zatím zakázáno.</small>
+      <button *ngIf="canOpenHistoricalFailure" type="button" (click)="openHistoricalFailure()">{{uiText('restoreAttempt')}}</button>
+      <div *ngIf="canAdoptHistoricalAfterWo" class="recovery-box">
+        <p>{{uiText('historicalAdoptHelp')}}</p><p class="notice">{{uiText('historicalRecoveryNoSnapshot')}}</p><label>{{setDetail.name}}<input [(ngModel)]="historicalRecoveryConfirmation" autocomplete="off" [disabled]="workflowBusy"></label>
+        <button type="button" (click)="adoptHistoricalAfterWo()" [disabled]="workflowBusy||historicalRecoveryConfirmation.trim()!==setDetail.name">{{uiText('historicalAdopt')}}</button>
+      </div>
+      <label>{{uiText('uiDescription')}} <textarea [(ngModel)]="metadataDescription" rows="2"></textarea></label>
+      <label>{{uiText('uiNote')}} <textarea [(ngModel)]="metadataNote" rows="5"></textarea></label>
+      <button type="button" (click)="saveSetMetadata()" [disabled]="workflowBusy||!canWrite||environment!=='sandbox'">{{uiText('uiTestSaveSetMetadataInPsb')}}</button>
+      <small>{{uiText('uiSeparateMetadataPutTestPreservesOther')}}</small>
     </div>
     <button (click)="loadHistoricalReport()" [disabled]="!selectedHistoricalSet||historyLoading">{{'loadHistoryList'|translate}}</button>
     <div *ngIf="historicalItems.length && historicalReportSetId===selectedHistoricalSet">
       <label>{{'pageOrientation'|translate}}
         <select [(ngModel)]="printOrientation"><option value="portrait">{{'portrait'|translate}}</option><option value="landscape">{{'landscape'|translate}}</option></select>
       </label>
-      <label>Řazení úbytkového seznamu
+      <label>{{uiText('uiWeedingListSorting')}}
         <select [(ngModel)]="withdrawalSort">
-          <option value="weeding">Podle úbytkového čísla</option>
-          <option value="inventory">Podle přírůstkového čísla</option>
+          <option value="weeding">{{uiText('uiByWeedingNumber')}}</option>
+          <option value="inventory">{{uiText('uiByInventoryNumber')}}</option>
         </select>
       </label>
-      <p>Set {{historicalReportSetId}} · {{'historyCurrentData'|translate}}: {{historicalItems.length}} · původní sbírka {{historyLibrary}} / {{historyLocation}}</p>
+      <p>Set {{historicalReportSetId}} · {{'historyCurrentData'|translate}}: {{historicalItems.length}} · {{uiText('uiOriginalLocation')}} {{historyLibrary}} / {{historyLocation}}</p>
       <button (click)="exportWithdrawalCsv()">{{'exportCsv'|translate}}</button>
       <button (click)="printWithdrawalList()">{{'printList'|translate}}</button>
     </div>

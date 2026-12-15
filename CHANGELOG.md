@@ -1,4 +1,15 @@
-## 1.1.0 — pending PSB verification
+## 1.1.1 (2026-12-15) — maintenance release
+
+- Compact the printed weeding list into two columns of inventory details, preserving font sizes, margins and data. Localize print labels and additional main-screen labels (CZ/EN).
+- Provide Czech/English fallback labels for untranslated recovery controls, excluded-item counts, phase labels and job states.
+- Keep the selected set's phase history separate from the last operation; preserve visibility of unresolved attempts and metadata-write errors. Clear stale previews when switching set or phase.
+- Distinguish original failed/review-required attempts from verified manual recovery in the phase history.
+- Add PSB-only historical recovery after successful WO, before move. Verify terminal jobs, fixed-set membership and live item data; compare original local snapshots where available. Write only recovery metadata and preserve existing job records.
+- Include the error response body exposed by the SDK (up to 16,384 characters, explicit truncation flag); retain full bodies for the latest three closed attempts.
+- Expand the mocked regression suite from 19 to 33 scenarios. Existing M18 XML templates, mappings, write guards and dependency selections are unchanged.
+- Full ECA build and live PSB verification of the new fixes are still required.
+
+## 1.1.0 (2026-12-09)
 
 - Filter existing or incomplete weeding data out of new batches, including counts, reason selection and exports.
 - Explicitly close terminal failed/unsent attempts, optionally delete an unchanged verified itemized set, and retain error history in user settings.
@@ -7,7 +18,7 @@
 - Persist terminal status before readback; show status, diagnostic events when available, and downloadable JSON diagnostics.
 - Keep original sequence configuration without additional attestation or XML checks.
 - Preserve all three original M18 templates and the empty_field condition; keep the per-user in-flight guard.
-- Add 19 mocked regression checks. Full Angular/ECA build, npm audit and PSB tests pending; dependency versions unchanged.
+- Add 19 mocked regression checks. The maintainer verified the three-phase workflow and recovery from an earlier failed attempt in PSB. Dependency security updates reduced audit findings from 76 to 54 and critical findings from 2 to 0.
 
 
 ## 1.0.1 (2026-11-24)

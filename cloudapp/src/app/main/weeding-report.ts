@@ -155,6 +155,8 @@ export function createWithdrawalCsv(items: ReportItem[], sort:WithdrawalSort='we
  * The print title is also used by Edge when offering Save as PDF.
  */
 export function createWithdrawalPrintHtml(items: ReportItem[], info: ReportMetadata, orientation: PrintOrientation, sort:WithdrawalSort='weeding'): string {
+  const en = info.locale.toLowerCase().startsWith('en');
+  const t = (cs:string, english:string) => en ? english : cs;
   const ordered=sortWithdrawalItems(items,sort);
   const display=(value:unknown)=>html(String(value??'').trim()||'—');
   const date=(value:unknown)=>{
@@ -163,24 +165,28 @@ export function createWithdrawalPrintHtml(items: ReportItem[], info: ReportMetad
     return match?`${match[3]}.${match[2]}.${match[1]}`:input;
   };
   const shortDate=(value:unknown)=>display(date(value));
-  const pageTitle=`ubytkovy-seznam-${safeFilePart(info.libraryName.match(/\(([^)]+)\)\s*$/)?.[1]||info.libraryName)}-${safeFilePart(info.locationName.match(/\(([^)]+)\)\s*$/)?.[1]||info.locationName)}-${safeFilePart(info.selectedReason||'vsechny-duvody')}-${new Date().toISOString().slice(0,10)}`;
+  const pageTitle=`${t('ubytkovy-seznam','weeding-list')}-${safeFilePart(info.libraryName.match(/\(([^)]+)\)\s*$/)?.[1]||info.libraryName)}-${safeFilePart(info.locationName.match(/\(([^)]+)\)\s*$/)?.[1]||info.locationName)}-${safeFilePart(info.selectedReason||t('vsechny-duvody','all-reasons'))}-${new Date().toISOString().slice(0,10)}`;
   const first=ordered[0]?.weedingNumber||ordered[0]?.inventoryNumber||'';
   const last=ordered[ordered.length-1]?.weedingNumber||ordered[ordered.length-1]?.inventoryNumber||'';
   const entries=ordered.map(item=>`<article class="entry">
 <div class="entry-left">
   <div class="entry-heading"><strong>${display(item.weedingNumber)}</strong><span>${display(info.locationName)}</span></div>
   <div class="bibliography">${display(item.title)}${item.author?` / ${display(item.author)}`:''}${item.publisher?` – ${display(item.publisher)}`:''}${item.publicationDate||item.publicationYear?` (${display(item.publicationDate||item.publicationYear)})`:''}${item.isbn?` – ISBN ${display(item.isbn)}`:''}</div>
-  <div class="item-line"><b>Čárový kód:</b> ${display(item.barcode)}${item.callNumber?` &nbsp; <b>Signatura:</b> ${display(item.callNumber)}`:''}${item.enumeration?` &nbsp; <b>Svazek:</b> ${display(item.enumeration)}`:''}</div>
+  <div class="item-line"><b>${t('Čárový kód','Barcode')}:</b> ${display(item.barcode)}${item.callNumber?` &nbsp; <b>${t('Signatura','Call number')}:</b> ${display(item.callNumber)}`:''}${item.enumeration?` &nbsp; <b>${t('Svazek','Enumeration')}:</b> ${display(item.enumeration)}`:''}</div>
 </div>
 <div class="entry-right">
-  <div><b>Přírůstkové číslo:</b> ${display(item.inventoryNumber)}</div>
-  <div><b>Datum odpisu:</b> ${shortDate(item.weedingDate)}</div>
-  <div><b>Důvod odpisu:</b> ${display(item.reason)}</div>
+ <div class="entry-details">
+  <div><b>${t('Přírůstkové číslo','Inventory number')}:</b> ${display(item.inventoryNumber)}</div>
+  <div><b>${t('Datum odpisu','Weeding date')}:</b> ${shortDate(item.weedingDate)}</div>
+  <div><b>${t('Důvod odpisu','Weeding reason')}:</b> ${display(item.reason)}</div>
   <div><b>MMS ID:</b> ${display(item.mmsId)}</div>
-  <div><b>Datum přírůstku:</b> ${shortDate(item.inventoryDate)}</div>
-  <div><b>Způsob nabytí:</b> ${display(item.acquisitionMethod)}</div>
-  <div><b>Cena:</b> ${display(item.inventoryPrice)}</div>
-  ${item.poLine?`<div><b>Objednávka:</b> ${display(item.poLine)}</div>`:''}
+ </div>
+ <div class="entry-details">
+  <div><b>${t('Datum přírůstku','Inventory date')}:</b> ${shortDate(item.inventoryDate)}</div>
+  <div><b>${t('Způsob nabytí','Acquisition method')}:</b> ${display(item.acquisitionMethod)}</div>
+  <div><b>${t('Cena','Price')}:</b> ${display(item.inventoryPrice)}</div>
+  ${item.poLine?`<div><b>${t('Objednávka','PO line')}:</b> ${display(item.poLine)}</div>`:''}
+ </div>
 </div>
 </article>`).join('');
   return `<!doctype html><html lang="${html(info.locale)}"><head><meta charset="utf-8"><title>${html(pageTitle)}</title>
@@ -194,20 +200,21 @@ h1{font-size:18pt;margin:0 0 1.5mm;line-height:1.1}
 .subtitle{font-size:9pt}
 .range{text-align:right;font-size:8pt;white-space:nowrap}
 .meta{font-size:8pt;margin:2.5mm 0 4mm;line-height:1.45}
-.entry{display:grid;grid-template-columns:minmax(0,65%) minmax(0,35%);column-gap:6mm;border-bottom:1px solid #aaa;padding:3mm 0;break-inside:avoid;page-break-inside:avoid}
+.entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:4mm;border-bottom:1px solid #aaa;padding:3mm 0;break-inside:avoid;page-break-inside:avoid}
 .entry-left,.entry-right{min-width:0}
 .entry-heading{display:flex;gap:4mm;align-items:baseline;justify-content:space-between;font-size:13pt;margin-bottom:1mm;overflow-wrap:anywhere}
 .entry-heading span{font-size:7.3pt;text-align:right;font-weight:600}
 .bibliography{line-height:1.35;overflow-wrap:break-word}
 .item-line{font-size:8pt;margin-top:1.7mm;line-height:1.35;overflow-wrap:break-word}
-.entry-right{font-size:7.8pt;line-height:1.4;overflow-wrap:anywhere}
+.entry-right{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:3mm;align-items:start;font-size:7.8pt;line-height:1.4;overflow-wrap:anywhere}
+.entry-details{min-width:0}
 .entry-right b{font-weight:600}
 .toolbar{margin-bottom:8mm;text-align:right}
 .toolbar button{padding:8px 20px;border:1px solid #666;background:#f4f4f4;cursor:pointer}
 @media screen{body{max-width:1100px;padding:15px;margin:auto}}
 @media print{.toolbar{display:none}}
-</style></head><body><div class="toolbar"><button id="print-button" type="button">Tisk / Print</button></div>
-<header><div class="header-line"><div><h1>Úbytkový seznam</h1><div class="subtitle">${display(info.libraryName)}</div></div><div class="range">${display(first)}${last&&last!==first?' – '+display(last):''}<br>${ordered.length} jednotek</div></div></header>
-<div class="meta"><b>Původní sbírka:</b> ${display(info.locationName)} &nbsp; | &nbsp; <b>Důvod odpisu:</b> ${display(info.selectedReason||'všechny')} &nbsp; | &nbsp; <b>Vygenerováno:</b> ${display(info.createdAt)}</div>
+</style></head><body><div class="toolbar"><button id="print-button" type="button">${t('Tisk','Print')}</button></div>
+<header><div class="header-line"><div><h1>${t('Úbytkový seznam','Weeding list')}</h1><div class="subtitle">${display(info.libraryName)}</div></div><div class="range">${display(first)}${last&&last!==first?' – '+display(last):''}<br>${ordered.length} ${en ? (ordered.length===1?'item':'items') : (ordered.length===1?'jednotka':ordered.length>=2&&ordered.length<=4?'jednotky':'jednotek')}</div></div></header>
+<div class="meta"><b>${t('Původní sbírka','Original location')}:</b> ${display(info.locationName)} &nbsp; | &nbsp; <b>${t('Důvod odpisu','Weeding reason')}:</b> ${display(info.selectedReason||t('všechny','All reasons'))} &nbsp; | &nbsp; <b>${t('Vygenerováno','Generated')}:</b> ${display(info.createdAt)}</div>
 <main>${entries}</main></body></html>`;
 }

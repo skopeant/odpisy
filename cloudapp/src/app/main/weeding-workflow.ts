@@ -34,6 +34,8 @@ export interface OperationState {
   jobEvents?: string[];
   requestXml?: string;
   apiError?: string;
+  apiErrorBody?: string;
+  apiErrorBodyTruncated?: boolean;
   resultByPid?: { [pid:string]:string };
 }
 function escapeXml(s: string): string {
@@ -151,18 +153,25 @@ export class WeedingAlmaApi {
     const result:any=await this.get(`/almaws/v1/conf/sets/${encodeURIComponent(setId)}?format=json`);
     return result?.set??result;
   }
-  async updateSetMetadata(setId:string,description:string,note:string):Promise<any>{
+  async updateSetMetadata(setId:string,description:string,note:string,expected?:{description:string;note:string;members:string[]}):Promise<any>{
     // Alma PUT is full-replacement: fetch the whole object, preserve all unrelated fields.
     const original=await this.getSetDetail(setId);
     if(String(original?.id??'')!==setId || String(original?.type?.value??original?.type??'').toUpperCase()!=='ITEMIZED')
       throw new Error('Získaný set nemá očekávané ID nebo typ ITEMIZED');
+    if(expected && (String(original?.description??'')!==expected.description || String(original?.note??'')!==expected.note))
+      throw new Error('Set metadata changed before update');
     const before=await this.members(setId);
+    if(expected){
+      const wanted=[...expected.members].sort(),actual=[...before].sort();
+      if(actual.length!==wanted.length||actual.some((x,i)=>x!==wanted[i]))throw new Error('Set membership changed before metadata update');
+    }
     const updated={...original,description,note};
     await firstValueFrom(this.rest.call<any>({url:`/almaws/v1/conf/sets/${encodeURIComponent(setId)}?format=json`,
       method:HttpMethod.PUT,headers:{'Content-Type':'application/json','Accept':'application/json'} as any,
       requestBody:JSON.stringify(updated)}));
     const after=await this.members(setId);
-    if(before.length!==after.length||before.sort().some((x,i)=>x!==after.sort()[i]))
+    const sortedBefore=[...before].sort(),sortedAfter=[...after].sort();
+    if(sortedBefore.length!==sortedAfter.length||sortedBefore.some((x,i)=>x!==sortedAfter[i]))
       throw new Error('KRITICKÉ: po aktualizaci metadat se změnilo členství setu. Neprovádějte žádný job!');
     const checked=await this.getSetDetail(setId);
     if(String(checked?.description??'')!==description||String(checked?.note??'')!==note)
